@@ -121,6 +121,50 @@ def prepend(clip: Path, seconds: float, reel: Path, out: Path) -> Path:
     return out
 
 
+CLIP_REPO = "shauryalowkeygotaura/vtuber-render-memes"   # PRIVATE; CI already clones it (MEMES_DEPLOY_KEY)
+CLIP_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}\.mp4$")
+
+
+def trim(clip: Path, seconds: float, out: Path) -> Path:
+    """Just the hook window, re-encoded small: what travels to CI instead of a URL CI can't open."""
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(clip), "-t", f"{seconds:.2f}",
+                        "-c:v", "libx264", "-crf", "20", "-preset", "veryfast", "-c:a", "aac", "-b:a", "160k",
+                        "-movflags", "+faststart", str(out)], capture_output=True, text=True)
+    if r.returncode != 0 or not out.exists():
+        raise RuntimeError(f"stitch: trim failed: {r.stderr[-200:]}")
+    return out
+
+
+def upload(clip: Path, name: str) -> str:
+    """Put a trimmed clip in the private clip repo at stitch/<name> via the GitHub API (gh auth).
+    YouTube/IG refuse GitHub's runners, so the download happens here and CI reads this copy.
+    Returns the sidecar value 'clip:<name>'."""
+    import base64  # noqa: PLC0415
+    import tempfile  # noqa: PLC0415
+    if not CLIP_NAME.match(name):
+        raise ValueError(f"stitch: bad clip name {name!r}")
+    import os  # noqa: PLC0415
+    path = f"repos/{CLIP_REPO}/contents/stitch/{name}"
+    # gh's keyring lookup is flaky from a child process on Windows (401 "Bad credentials"); resolve the
+    # token once and hand it over explicitly. Never printed.
+    tok = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True).stdout.strip()
+    env = dict(os.environ, GH_TOKEN=tok) if tok else None
+    sha = subprocess.run(["gh", "api", path, "-q", ".sha"], capture_output=True, text=True, env=env).stdout.strip()
+    body = {"message": f"stitch clip {name}", "content": base64.b64encode(clip.read_bytes()).decode()}
+    if re.fullmatch(r"[0-9a-f]{40}", sha):
+        body["sha"] = sha   # replacing an existing clip of the same name
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as fh:
+        json.dump(body, fh)
+    try:
+        r = subprocess.run(["gh", "api", "-X", "PUT", path, "--input", fh.name, "-q", ".content.path"],
+                           capture_output=True, text=True, timeout=180, env=env)
+    finally:
+        Path(fh.name).unlink(missing_ok=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"stitch: upload failed: {r.stderr[-300:]}")
+    return f"clip:{name}"
+
+
 def main() -> int:
     import argparse  # noqa: PLC0415
     ap = argparse.ArgumentParser(description="download a clip and show its hook window + transcript")

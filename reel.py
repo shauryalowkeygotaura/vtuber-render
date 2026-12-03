@@ -155,8 +155,11 @@ def main() -> int:
     if a.stitch:   # their clip first, hard cut to the avatar's twist
         from vtuber import stitch
         work = ROOT / "output" / f".{name}_stitch"
+        work.mkdir(parents=True, exist_ok=True)
         clip = stitch.fetch(a.stitch, work) if stitch.is_url(a.stitch) else Path(a.stitch)
-        cut, says = stitch.analyse(clip, work)
+        dur, _ = stitch._probe(clip)
+        # an already-trimmed clip (hookwriter --stitch) is used whole; a full video is cut at its first sentence
+        cut, says = (dur, "") if 0 < dur <= stitch.MAX_S + 0.5 else stitch.analyse(clip, work)
         twist = out.with_name(f"{name}.twist.mp4")
         out.replace(twist)
         stitch.prepend(clip, cut, twist, out)

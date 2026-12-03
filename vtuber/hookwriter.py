@@ -143,7 +143,13 @@ def main() -> int:
         d["shape"] = "stitch"
     print(f"shape: {d['shape']}\nhook: {d['hook']}\nviewer asks: {d['question']}\ntwist: {d['twist']}\n\n{d['script']}")
     if not a.print:
-        print(f"\nqueued -> {queue(d)}")
+        p = queue(d)
+        if a.stitch:   # CI can't download from YouTube/IG: ship the trimmed clip via the private repo
+            name = f"{p.stem}.mp4"
+            short = stitch.trim(clip, cut, work / name)
+            p.with_suffix(".stitch").write_text(stitch.upload(short, name) + "\n", encoding="utf-8")
+            print(f"clip -> {stitch.CLIP_REPO}/stitch/{name} ({cut:.1f}s)")
+        print(f"\nqueued -> {p}")
     return 0
 
 

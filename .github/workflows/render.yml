@@ -46,7 +46,7 @@ on:
         options: [auto, papercut, sketch, anatomy]
         default: auto
       stitch:
-        description: "Optional trending clip URL (https) played first as the hook; the script is the twist"
+        description: "Optional hook clip played first: clip:<name>.mp4 (uploaded by hookwriter --stitch) or an https URL (YouTube/IG usually block CI)"
         required: false
         default: ""
 
@@ -111,7 +111,9 @@ jobs:
           [[ "$IN_WORKERS" =~ ^[1-4]$ ]] || { echo "::error::workers must be 1-4"; exit 1; }
           if [ -n "$IN_STITCH" ]; then
             URL_RE='^https://[A-Za-z0-9.-]+\.[A-Za-z]{2,}(/[A-Za-z0-9._~/?=&%+:@-]*)?$'
-            [[ "$IN_STITCH" =~ $URL_RE ]] || { echo "::error::stitch must be a plain https URL"; exit 1; }
+            CLIP_RE='^clip:[a-z0-9][a-z0-9-]{0,79}\.mp4$'
+            [[ "$IN_STITCH" =~ $URL_RE || "$IN_STITCH" =~ $CLIP_RE ]] \
+              || { echo "::error::stitch must be clip:<name>.mp4 or a plain https URL"; exit 1; }
             printf '%s' "$IN_STITCH" > work/stitch.url
           fi
           if [ -n "$IN_SCRIPT" ]; then
@@ -157,6 +159,8 @@ jobs:
             git clone -q --depth 1 git@github.com:shauryalowkeygotaura/vtuber-render-memes.git /tmp/memes
           rm -f ~/.ssh/memes_key
           cp /tmp/memes/*.mp3 /tmp/memes/memes.json assets/sfx/memes/
+          # stitch hook clips (hookwriter --stitch uploads them here; CI can't reach YouTube/IG)
+          if [ -d /tmp/memes/stitch ]; then mkdir -p work/stitch && cp /tmp/memes/stitch/*.mp4 work/stitch/ 2>/dev/null || true; fi
           echo "memes: $(ls assets/sfx/memes/*.mp3 | wc -l) clips"
 
       - name: Face model
@@ -187,7 +191,14 @@ jobs:
           [ -n "${GROQ_API_KEY}${GROQ_API_KEYS}" ] || { echo "::error::GROQ secrets missing (repo Settings -> Secrets)"; exit 1; }
           [ -n "$PEXELS_API_KEY" ] || echo "::warning::PEXELS_API_KEY missing: b-roll will fail soft"
           STITCH_ARGS=()
-          if [ -s work/stitch.url ]; then STITCH_ARGS=(--stitch "$(cat work/stitch.url)"); fi
+          if [ -s work/stitch.url ]; then
+            S=$(cat work/stitch.url)
+            if [[ "$S" == clip:* ]]; then
+              S="work/stitch/${S#clip:}"   # name already whitelisted in Validate inputs
+              [ -s "$S" ] || { echo "::error::hook clip $S missing (MEMES_DEPLOY_KEY set? uploaded by hookwriter --stitch?)"; exit 1; }
+            fi
+            STITCH_ARGS=(--stitch "$S")
+          fi
           python reel.py --script work/script.txt --name "$IN_NAME" --tts "$IN_TTS" \
             --speed "$IN_SPEED" --workers "$IN_WORKERS" --broll "$IN_BROLL" --style "$IN_STYLE" "${STITCH_ARGS[@]}"
           ls -la output
