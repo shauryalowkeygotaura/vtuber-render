@@ -192,6 +192,7 @@ def load_user_memes(meme_dir: Path = MEME_DIR) -> dict[str, dict]:
 
 
 BUILTIN_CUES = dict(CUES)   # before your memes are merged in (tests use this)
+BUILTIN_MEMES = {"vine_boom", "bruh", "crickets", "fail_horn", "oof", "dramatic", "correct", "zoom_run"}
 USER_MEMES = load_user_memes()
 for _name, _m in USER_MEMES.items():
     SFX[_name] = ("file:" + str(_m["path"]), 0, _m["gain_db"], 0.0)
@@ -202,6 +203,11 @@ CUE_GAP = 0.3         # seconds between any two meaning sounds (speech is fast; 
 CUE_MAX_S = 0.9       # a meaning sound plays at most this long, then fades
 CUE_REPEAT = 8.0      # the same meaning sound never twice inside this window
 MOVE_CLEAR = 0.9      # a movement sound steps aside if a meaning sound lands this close
+# Meme clips sit UNDER the voice (2026-11-24: "reduce the meme voices, increase the speaking voice").
+MEME_DB = -9.0        # extra cut on every meme clip (built-in look-alikes + your memes.json clips)
+MEME_GAP = 8.0        # at most one meme clip in any 8 s window; plain meaning sounds are not limited
+MEME_LAG = 0.08       # a meme starts this long after its word ends (a reaction, not a talk-over)
+VOICE_CHAIN = "acompressor=threshold=-20dB:ratio=3:attack=8:release=120:makeup=2.5,volume=2.5dB"
 
 MOODS = {   # mood -> Openverse search (CC0 / CC BY, loopable beds). Music is opt-in: --music <mood>
     "funky": "upbeat funky loop",
@@ -209,6 +215,9 @@ MOODS = {   # mood -> Openverse search (CC0 / CC BY, loopable beds). Music is op
     "chiptune": "chiptune",
     "hiphop": "hip hop beat",
     "piano": "upbeat piano loop",
+    # reel-trending genres (royalty-free look-alikes; the real trending sound is attached in the IG picker)
+    "house": "house music loop",
+    "phonk": "phonk",
 }
 
 
@@ -224,11 +233,16 @@ def pick_vfx(beat: dict, i: int, n: int, used: int) -> str:
     return "none"
 
 
-def _word_time(beat: dict, pattern: str, captions: list[dict]) -> float | None:
-    """Start of the caption chunk inside this beat whose words match `pattern`."""
+def _word_time(beat: dict, pattern: str, captions: list[dict], at_end: bool = False) -> float | None:
+    """When the matching word is spoken: its place inside the caption chunk, by character position
+    (chunks are 2-3 words, so the chunk start alone lands up to a second early). at_end = when it ends."""
     for c in captions:
-        if beat["start"] - 0.05 <= c["start"] < beat["end"] and re.search(pattern, c["text"].lower()):
-            return c["start"]
+        if beat["start"] - 0.05 <= c["start"] < beat["end"] and (m := re.search(pattern, c["text"].lower())):
+            n = max(1, len(c["text"]))
+            frac = (m.end() if at_end else m.start()) / n
+            return round(c["start"] + (c["end"] - c["start"]) * frac, 3)
+    if at_end and (m := re.search(pattern, beat.get("text", "").lower())):   # no captions: same guess per line
+        return round(beat["start"] + (beat["end"] - beat["start"]) * m.end() / max(1, len(beat["text"])), 3)
     return None
 
 
@@ -241,7 +255,8 @@ def plan(edit: dict, seed: int | None = None) -> list[dict]:
     captions = edit.get("captions") or []
     n = len(beats)
     out, echoes = [], 0
-    last_cue, last_by_name = -9.0, {}
+    last_cue, last_by_name, last_meme = -9.0, {}, -99.0
+    memes = BUILTIN_MEMES | set(USER_MEMES)
     for i, b in enumerate(beats):
         b = dict(b)
         b["vfx"] = b["vfx"] if b.get("vfx") in VFX else pick_vfx(b, i, n, echoes)
@@ -259,11 +274,16 @@ def plan(edit: dict, seed: int | None = None) -> list[dict]:
             want = [name for _, _, name in found]
         picked = []
         for name in [w for w in want if w in CUES]:
-            t = _word_time(b, CUES[name][0], captions)
-            t = b["start"] + 0.1 if t is None else t
+            # memes REACT: they land just after their word, not on top of it
+            t = _word_time(b, CUES[name][0], captions, at_end=name in memes)
+            t = b["start"] + 0.1 if t is None else t + (MEME_LAG if name in memes else 0.0)
+            if name in memes and t - last_meme < MEME_GAP:
+                continue
             if len(picked) < 2 and t - last_cue >= CUE_GAP and t - last_by_name.get(name, -99.0) >= CUE_REPEAT:
                 picked.append([name, round(t, 3)])
                 last_cue, last_by_name[name] = t, t
+                if name in memes:
+                    last_meme = t
         b["cues"] = picked
         # movement sound
         s = b.get("sfx", "auto")
@@ -364,7 +384,7 @@ def resolve_music(edit: dict, beats: list[dict]) -> tuple[Path | None, float]:
     m = edit.get("music", {"mood": "auto"})   # on by default (Shaurya asked for it back 2026-11-05)
     if not m:
         return None, 0.0
-    gain = float(m.get("gain_db", -17))
+    gain = float(m.get("gain_db", -3))   # -17 left the ducked bed ~25 dB under the voice: inaudible (2026-11-26)
     if m.get("file"):
         p = Path(m["file"])
         return (p if p.is_file() else None), gain
@@ -394,7 +414,7 @@ def build(edit: dict, dest: Path) -> Path:
     sr = _probe_sr(voice)
     music, gain = resolve_music(edit, beats)
     inputs = ["-i", voice] + (["-stream_loop", "-1", "-i", str(music)] if music else [])   # music is input 1
-    graph: list[str] = [f"[0:a]aformat=sample_rates={sr}:channel_layouts=mono,asplit=3[vdry][vfxsrc][vkey0]"]
+    graph: list[str] = [f"[0:a]aformat=sample_rates={sr}:channel_layouts=mono,{VOICE_CHAIN},asplit=3[vdry][vfxsrc][vkey0]"]
     fx = [(b["start"], b["end"], b["vfx"]) for b in beats if b["vfx"] != "none"]
     mix = []
     if fx:
@@ -435,7 +455,7 @@ def build(edit: dict, dest: Path) -> Path:
             continue
         inputs += ["-i", str(clip)]
         idx = inputs.count("-i") - 1
-        level = peak - sfx._peak_db(clip)
+        level = peak - sfx._peak_db(clip) + (MEME_DB if name in BUILTIN_MEMES or name in USER_MEMES else 0.0)
         graph.append(f"[{idx}:a]aformat=sample_rates={sr}:channel_layouts=mono,{trim}volume={level:.1f}dB,"
                      f"adelay={int((t + off) * 1000)}:all=1[x{idx}]")
         mix.append(f"[x{idx}]")

@@ -173,3 +173,13 @@ def test_user_memes_whitelist_and_never_crash(tmp_path):
     assert m["regexy"]["words"] == ["ok"] and m["regexy"]["gain_db"] == -12.0
     (tmp_path / "memes.json").write_text("{not json", encoding="utf-8")
     assert st.load_user_memes(tmp_path) == {}
+
+
+def test_memes_spaced_and_quieter():
+    from vtuber import soundtrack as st
+    beats = [{"start": float(i), "end": i + 0.9, "text": "bruh that was stupid, oof"} for i in range(20)]
+    out = st.plan({"beats": beats, "captions": []})
+    memes = st.BUILTIN_MEMES | set(st.USER_MEMES)
+    times = [t for b in out for n, t in b["cues"] if n in memes]
+    assert times and all(b - a >= st.MEME_GAP for a, b in zip(times, times[1:]))
+    assert st.MEME_DB < 0
