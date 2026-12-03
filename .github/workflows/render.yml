@@ -25,7 +25,7 @@ on:
       tts:
         description: "Voice engine"
         type: choice
-        options: [orpheus, edge]
+        options: [orpheus]   # voice-stack rule: Groq Orpheus only, never edge-tts
         default: orpheus
       speed:
         description: "Tempo (1.0 - 2.0)"
@@ -52,6 +52,7 @@ concurrency:
 
 permissions:
   contents: write   # scheduled runs move the rendered script from scripts/queue/ to scripts/done/
+  issues: write     # review-queue issue (rendered reels wait for a human; posting stays manual)
 
 # Manual runs use the form; scheduled runs get these defaults.
 env:
@@ -91,6 +92,7 @@ jobs:
             echo "QUEUED=$IN_FILE" >> "$GITHUB_ENV"
             IN_SCRIPT=""
           fi
+          [[ "$IN_TTS" =~ ^orpheus$ ]] || { echo "::error::tts must be orpheus"; exit 1; }
           [[ "$IN_NAME" =~ ^[a-z0-9][a-z0-9-]{0,59}$ ]] || { echo "::error::name must be a-z 0-9 -"; exit 1; }
           [[ "$IN_BROLL" =~ ^(stock|styled|mix)$ ]] || { echo "::error::broll must be stock, styled or mix"; exit 1; }
           [[ "$IN_STYLE" =~ ^(auto|papercut|sketch|anatomy)$ ]] || { echo "::error::style must be auto, papercut, sketch or anatomy"; exit 1; }
@@ -176,6 +178,7 @@ jobs:
           [ -s "output/$IN_NAME.mix.wav" ] || echo "::warning::soundtrack mix failed: this reel has the DRY voice only (see 'soundtrack failed' above)"
 
       - uses: actions/upload-artifact@v4
+        id: artifact
         if: always() && env.SKIP != 'true'
         with:
           name: ${{ env.IN_NAME }}-${{ github.run_number }}
@@ -184,6 +187,42 @@ jobs:
             edits/*.json
           if-no-files-found: warn
           retention-days: 14
+
+      # Review queue: job summary + an issue assigned to the owner (GitHub notifies).
+      # Nothing is posted anywhere; the reel waits in the artifact until a human posts it.
+      - name: Summary + review issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ job.status }}
+          ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ "${SKIP:-}" = "true" ]; then
+            echo "Skipped: scripts/queue/ is empty (or GROQ secrets missing). Drop a dated .txt into scripts/queue/ to get a reel tomorrow." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$OUTCOME" != "success" ]; then
+            echo "Render FAILED for \`$IN_NAME\`: $RUN_URL (script stays in the queue and retries next run)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "Rendered, NOT posted: **$IN_NAME**"
+            echo
+            echo "- Download: $ARTIFACT_URL (mp4 + edit plan, kept 14 days)"
+            echo "- Run: $RUN_URL"
+            echo
+            echo "**Review:** watch it; fix the plan in edits/ and re-render if needed. Post by hand (IG/YT picker for trending audio)."
+            echo "If it uses Clash meme clips, the caption needs the Supercell Fan Content Policy line."
+            echo
+            echo "Close this issue once posted or rejected."
+          } > review.md
+          cat review.md >> "$GITHUB_STEP_SUMMARY"
+          gh label create render-review --color FBCA04 --description "Rendered, waiting for a human" --force >/dev/null || true
+          gh issue create --title "Review reel: $IN_NAME (#${{ github.run_number }})" --body-file review.md \
+            --label render-review --assignee "$GITHUB_REPOSITORY_OWNER" \
+            || gh issue create --title "Review reel: $IN_NAME (#${{ github.run_number }})" --body-file review.md
 
       - name: Mark queued script done
         if: success() && github.event_name == 'schedule' && env.SKIP != 'true'
