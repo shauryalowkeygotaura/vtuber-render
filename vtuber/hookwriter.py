@@ -87,10 +87,14 @@ def check(d: dict, facts: str = "") -> list[str]:
     return probs
 
 
-def write(topic: str, ref: str = "", facts: str = "", tries: int = 3) -> dict:
+def write(topic: str, ref: str = "", facts: str = "", tries: int = 3, stitched: bool = False) -> dict:
     from vtuber import groq_pool  # noqa: PLC0415
     user = (f"Concept: {topic}\nFACTS: {facts or '(none given: every number must be [blank])'}"
             + (f"\nViral hook to steal and twist: {ref}" if ref else ""))
+    if stitched:   # the clip already played: the script opens as the reply to it, never repeats it
+        user += ("\nSTITCH: the viewer has JUST heard that clip. shape must be 'stitch'. The hook is your "
+                 "reaction that flips it (e.g. 'That's true, until...' / 'Everyone believes that. Here's what "
+                 "actually happens.'). Do not quote or restate the clip.")
     msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
     last: dict = {}
     for _ in range(tries):
@@ -106,6 +110,8 @@ def write(topic: str, ref: str = "", facts: str = "", tries: int = 3) -> dict:
 
 
 def queue(d: dict, day: dt.date | None = None) -> Path:
+    if "[blank]" in d.get("script", ""):   # the voice would literally say "blank": fill it first
+        raise ValueError("script has [blank] gaps: pass the real number in --facts, or edit it and queue by hand")
     slug = str(d.get("slug", "")).lower().strip()
     slug = slug if SLUG.match(slug) else re.sub(r"[^a-z0-9]+", "-", slug).strip("-")[:48] or "reel"
     QUEUE.mkdir(parents=True, exist_ok=True)
@@ -119,9 +125,22 @@ def main() -> int:
     ap.add_argument("topic")
     ap.add_argument("--ref", default="", help="a viral hook to steal and twist")
     ap.add_argument("--facts", default="", help="the real tools/numbers/results; nothing else may be claimed")
+    ap.add_argument("--stitch", default="", help="trending clip URL/file: its opening becomes the --ref and the "
+                                                 "reel opens on it (writes scripts/queue/<name>.stitch for CI)")
     ap.add_argument("--print", action="store_true", help="show only, don't add to scripts/queue/")
     a = ap.parse_args()
-    d = write(a.topic, a.ref, a.facts)
+    ref = a.ref
+    if a.stitch:
+        from vtuber import stitch  # noqa: PLC0415
+        work = Path("output") / ".stitch"
+        work.mkdir(parents=True, exist_ok=True)
+        clip = stitch.fetch(a.stitch, work) if stitch.is_url(a.stitch) else Path(a.stitch)
+        cut, says = stitch.analyse(clip, work)
+        ref = says or ref
+        print(f"clip hook ({cut:.1f}s): {says or '(no speech)'}")
+    d = write(a.topic, ref, a.facts, stitched=bool(a.stitch))
+    if a.stitch and d.get("shape") != "stitch":
+        d["shape"] = "stitch"
     print(f"shape: {d['shape']}\nhook: {d['hook']}\nviewer asks: {d['question']}\ntwist: {d['twist']}\n\n{d['script']}")
     if not a.print:
         print(f"\nqueued -> {queue(d)}")

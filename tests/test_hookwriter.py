@@ -34,3 +34,12 @@ def test_invented_numbers_and_spaced_dash_are_rejected():
 def test_spelled_numbers_count_too():
     d = dict(GOOD, script=GOOD["script"].replace("word word", "ten calls a minute", 1))
     assert any("ten" in p for p in hw.check(d, facts="the $500 one"))
+
+
+def test_queue_refuses_blank_gaps(tmp_path, monkeypatch):
+    import pytest
+    from vtuber import hookwriter
+    monkeypatch.setattr(hookwriter, "QUEUE", tmp_path)
+    with pytest.raises(ValueError):
+        hookwriter.queue({"slug": "x", "script": "It saves [blank] a month."})
+    assert not list(tmp_path.iterdir())

@@ -88,6 +88,8 @@ def main() -> int:
     ap.add_argument("--music", default=None,
                     help="music bed: funky, lofi, chiptune, hiphop, piano, auto (default), a file path, or none")
     ap.add_argument("--dry", action="store_true", help="no music / voice FX / SFX, just the voice")
+    ap.add_argument("--stitch", help="trending clip (https URL or file) played first as the hook; "
+                                     "the avatar's script is the twist (@robertmckeaveney stitch shape)")
     ap.add_argument("--name")
     a = ap.parse_args()
 
@@ -150,6 +152,15 @@ def main() -> int:
     if (a.broll or a.style) and not a.edit:
         edit_path.write_text(json.dumps(edit, indent=1, ensure_ascii=False), encoding="utf-8")
     out = compose.render(edit, ROOT / "output" / f"{name}.mp4", use_broll=not a.no_broll, workers=a.workers)
+    if a.stitch:   # their clip first, hard cut to the avatar's twist
+        from vtuber import stitch
+        work = ROOT / "output" / f".{name}_stitch"
+        clip = stitch.fetch(a.stitch, work) if stitch.is_url(a.stitch) else Path(a.stitch)
+        cut, says = stitch.analyse(clip, work)
+        twist = out.with_name(f"{name}.twist.mp4")
+        out.replace(twist)
+        stitch.prepend(clip, cut, twist, out)
+        print(f"  stitch: {cut:.1f}s of the clip first ({says[:80]!r})")
     print(f"  video -> {out}")
     return 0
 

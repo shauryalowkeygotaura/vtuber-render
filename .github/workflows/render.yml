@@ -45,6 +45,10 @@ on:
         type: choice
         options: [auto, papercut, sketch, anatomy]
         default: auto
+      stitch:
+        description: "Optional trending clip URL (https) played first as the hook; the script is the twist"
+        required: false
+        default: ""
 
 concurrency:
   group: render-${{ github.ref }}
@@ -62,6 +66,7 @@ env:
   IN_WORKERS: ${{ inputs.workers || '3' }}
   IN_BROLL: ${{ inputs.broll || 'mix' }}
   IN_STYLE: ${{ inputs.style || 'auto' }}
+  IN_STITCH: ${{ inputs.stitch || '' }}
 
 jobs:
   render:
@@ -91,14 +96,24 @@ jobs:
             echo "IN_NAME=$IN_NAME" >> "$GITHUB_ENV"
             echo "QUEUED=$IN_FILE" >> "$GITHUB_ENV"
             IN_SCRIPT=""
+            # hookwriter --stitch leaves <name>.stitch (one URL) next to the script
+            if [ -f "${IN_FILE%.txt}.stitch" ]; then
+              IN_STITCH=$(head -1 "${IN_FILE%.txt}.stitch" | tr -d '\r\n')
+              echo "QUEUED_STITCH=${IN_FILE%.txt}.stitch" >> "$GITHUB_ENV"
+            fi
           fi
+          mkdir -p work
           [[ "$IN_TTS" =~ ^orpheus$ ]] || { echo "::error::tts must be orpheus"; exit 1; }
           [[ "$IN_NAME" =~ ^[a-z0-9][a-z0-9-]{0,59}$ ]] || { echo "::error::name must be a-z 0-9 -"; exit 1; }
           [[ "$IN_BROLL" =~ ^(stock|styled|mix)$ ]] || { echo "::error::broll must be stock, styled or mix"; exit 1; }
           [[ "$IN_STYLE" =~ ^(auto|papercut|sketch|anatomy)$ ]] || { echo "::error::style must be auto, papercut, sketch or anatomy"; exit 1; }
           [[ "$IN_SPEED" =~ ^(1(\.[0-9]{1,2})?|2(\.0{1,2})?)$ ]] || { echo "::error::speed must be 1.0-2.0"; exit 1; }
           [[ "$IN_WORKERS" =~ ^[1-4]$ ]] || { echo "::error::workers must be 1-4"; exit 1; }
-          mkdir -p work
+          if [ -n "$IN_STITCH" ]; then
+            URL_RE='^https://[A-Za-z0-9.-]+\.[A-Za-z]{2,}(/[A-Za-z0-9._~/?=&%+:@-]*)?$'
+            [[ "$IN_STITCH" =~ $URL_RE ]] || { echo "::error::stitch must be a plain https URL"; exit 1; }
+            printf '%s' "$IN_STITCH" > work/stitch.url
+          fi
           if [ -n "$IN_SCRIPT" ]; then
             printf '%s' "$IN_SCRIPT" > work/script.txt
           elif [[ "$IN_FILE" =~ ^scripts/(queue/)?[a-z0-9-]+\.txt$ ]] && [ -f "$IN_FILE" ]; then
@@ -119,7 +134,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg libegl1 libgles2
-          pip install -q -r requirements.txt
+          pip install -q -r requirements.txt yt-dlp
 
       # talk.py imports Orpheus TTS from the sibling ../paralang checkout.
       - name: Sibling repo (paralang)
@@ -171,8 +186,10 @@ jobs:
           set -euo pipefail
           [ -n "${GROQ_API_KEY}${GROQ_API_KEYS}" ] || { echo "::error::GROQ secrets missing (repo Settings -> Secrets)"; exit 1; }
           [ -n "$PEXELS_API_KEY" ] || echo "::warning::PEXELS_API_KEY missing: b-roll will fail soft"
+          STITCH_ARGS=()
+          if [ -s work/stitch.url ]; then STITCH_ARGS=(--stitch "$(cat work/stitch.url)"); fi
           python reel.py --script work/script.txt --name "$IN_NAME" --tts "$IN_TTS" \
-            --speed "$IN_SPEED" --workers "$IN_WORKERS" --broll "$IN_BROLL" --style "$IN_STYLE"
+            --speed "$IN_SPEED" --workers "$IN_WORKERS" --broll "$IN_BROLL" --style "$IN_STYLE" "${STITCH_ARGS[@]}"
           ls -la output
           test -s "output/$IN_NAME.mp4"
           [ -s "output/$IN_NAME.mix.wav" ] || echo "::warning::soundtrack mix failed: this reel has the DRY voice only (see 'soundtrack failed' above)"
@@ -230,5 +247,6 @@ jobs:
           set -euo pipefail
           mkdir -p scripts/done
           git mv "$QUEUED" "scripts/done/$(basename "$QUEUED")"
+          if [ -n "${QUEUED_STITCH:-}" ]; then git mv "$QUEUED_STITCH" "scripts/done/$(basename "$QUEUED_STITCH")"; fi
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com"             commit -q -m "render: $(basename "$QUEUED") done (run ${{ github.run_number }})"
           git push -q
