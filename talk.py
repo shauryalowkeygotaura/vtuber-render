@@ -4,8 +4,8 @@
     doppler run -p philosopher-pipeline -c dev -- python talk.py --photo me.jpg --audio take.m4a
     python talk.py --photo me.jpg --audio take.m4a --no-llm      # offline: lip sync + idle only
 
---script  synthesises the voice: --tts edge (free, default en-IN-PrabhatNeural)
-          or --tts orpheus (Groq, --voice troy). Your cloned voice slots in here later.
+--script  synthesises the voice: --tts orpheus (Groq, default, --voice troy)
+          or --tts edge (legacy fallback, en-IN-PrabhatNeural). Your cloned voice slots in here later.
 --audio   uses a real recording instead (your own voice take).
 
 Pipeline: voice -> lipsync.py (mouth per frame) -> performance.py (emotion +
@@ -250,8 +250,8 @@ def main() -> int:
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--script", help="text, or a path to a .txt")
     src.add_argument("--audio")
-    ap.add_argument("--tts", choices=("edge", "orpheus"), default="edge",
-                    help="edge = free, no key; orpheus = Groq (needs its terms accepted on the key's org)")
+    ap.add_argument("--tts", choices=("orpheus", "edge"), default="orpheus",
+                    help="orpheus = Groq, the default (needs its terms accepted on the key's org); edge = legacy fallback only, against the voice rule")
     ap.add_argument("--voice", help="edge: en-IN-PrabhatNeural (default), en-US-AndrewNeural...; orpheus: troy, daniel...")
     ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--no-llm", action="store_true")
