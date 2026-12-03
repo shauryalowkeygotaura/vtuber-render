@@ -45,3 +45,21 @@ def test_prepend_joins_landscape_clip_and_reel(tmp_path: Path):
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height",
                         "-of", "csv=p=0", str(out)], capture_output=True, text=True)
     assert r.stdout.strip() == "1080,1920"
+
+
+def test_label_whitelist_blocks_filter_injection():
+    assert stitch.clean_label("Jeff Bezos") == "Jeff Bezos"
+    assert stitch.clean_label("x':drawtext=text='pwn;[0:v]") == "x'drawtexttext'pwn0v"
+    assert len(stitch.clean_label("a" * 99)) == 40
+
+
+@pytest.mark.skipif(subprocess.run(["ffmpeg", "-version"], capture_output=True).returncode != 0, reason="no ffmpeg")
+def test_trim_burns_label_and_makes_vertical(tmp_path: Path):
+    clip, out = tmp_path / "c.mp4", tmp_path / "t.mp4"
+    _ff(["-f", "lavfi", "-i", "testsrc=s=640x360:d=6:r=25", "-f", "lavfi", "-i", "sine=d=6", "-shortest", str(clip)])
+    stitch.trim(clip, 2.0, out, start=1.0, label="Jeff Bezos")
+    dur, _ = stitch._probe(out)
+    assert 1.8 < dur < 2.3
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height",
+                        "-of", "csv=p=0", str(out)], capture_output=True, text=True)
+    assert r.stdout.strip() == "1080,1920"

@@ -32,8 +32,25 @@ SHAPES = {
     "funnel": "If {everyday situation}, you have a {X} problem. (analogy that maps onto the topic)",
     "contrast": "{This} feels good now. {That} feels better later. (repeat as a loop)",
     "risky": "Start mid-risk: a moment where something could go wrong, and ask when / whether it will.",
-    "stitch": "React to a familiar clip or claim, then flip it: '{claim}... but watch this.'",
+    "stitch": "The clip just made a claim. Your first line answers THAT claim: reuse its key word and "
+              "contradict it with something concrete you built or measured.",
 }
+# Template openers that made the 2026-12-03 test feel generic; a fresh hook never leans on these.
+STALE_OPENERS = ("everyone says", "but watch this", "here's the thing", "let me tell you", "did you know",
+                 "you won't believe", "nobody talks about", "stop doing")
+
+
+def stale(hook: str, previous: list[str], limit: float = 0.55) -> str:
+    """Why a hook is not fresh ('' if it is): a stock opener, or too close to a hook already used."""
+    import difflib  # noqa: PLC0415
+    h = re.sub(r"[^a-z0-9 ]", "", hook.lower()).split()
+    if any(o in " ".join(h) for o in STALE_OPENERS):
+        return "uses a stock opener (" + ", ".join(o for o in STALE_OPENERS if o in " ".join(h)) + ")"
+    for p in previous:
+        q = re.sub(r"[^a-z0-9 ]", "", p.lower()).split()
+        if (h[:3] and h[:3] == q[:3]) or difflib.SequenceMatcher(a=h, b=q).ratio() > limit:
+            return f"too close to an earlier hook: {p!r}"
+    return ""
 
 SYSTEM = f"""You write 30-45 second vertical reel scripts spoken by a cartoon manhwa-style avatar with robot
 hands, who builds AI tools (voice agents, automations) for $0 and shows how.
@@ -87,26 +104,56 @@ def check(d: dict, facts: str = "") -> list[str]:
     return probs
 
 
-def write(topic: str, ref: str = "", facts: str = "", tries: int = 3, stitched: bool = False) -> dict:
+def invented(script: str, facts: str) -> list[str]:
+    """Claims about the builder (events, clients, tools, results) that FACTS doesn't support.
+    The number check misses these: the 2026-12-03 draft made up 'a call from a clinic in Delhi'."""
     from vtuber import groq_pool  # noqa: PLC0415
+    r = groq_pool.chat(groq_pool.SMART, max_tokens=400, response_format={"type": "json_object"},
+                       require_content=True, messages=[{"role": "user", "content": (
+                           f"FACTS:\n{facts or '(none)'}\n\nSCRIPT:\n{script}\n\nList every statement in SCRIPT about "
+                           "what the speaker built, did, used, earned, or who their clients are, that FACTS does not "
+                           "state or directly imply. Opinions, questions and the CTA are fine. "
+                           'Reply JSON: {"invented": ["short quote", ...]}')}])
+    try:
+        out = json.loads(r.choices[0].message.content).get("invented") or []
+    except (ValueError, AttributeError):
+        return []
+    return [str(x)[:80] for x in out if str(x).strip()][:5]
+
+
+def write(topic: str, ref: str = "", facts: str = "", tries: int = 4, stitched: bool = False,
+          previous: list[str] | None = None) -> dict:
+    """`ref`: the viral line to twist (for a stitch: the clip's exact opening words).
+    `previous`: hooks already used, so every new one is fresh."""
+    from vtuber import groq_pool  # noqa: PLC0415
+    previous = previous or []
     user = (f"Concept: {topic}\nFACTS: {facts or '(none given: every number must be [blank])'}"
             + (f"\nViral hook to steal and twist: {ref}" if ref else ""))
     if stitched:   # the clip already played: the script opens as the reply to it, never repeats it
-        user += ("\nSTITCH: the viewer has JUST heard that clip. shape must be 'stitch'. The hook is your "
-                 "reaction that flips it (e.g. 'That's true, until...' / 'Everyone believes that. Here's what "
-                 "actually happens.'). Do not quote or restate the clip.")
+        user += ("\nSTITCH: the viewer has JUST heard a real person in a viral clip say: \"" + ref + "\"\n"
+                 "shape must be 'stitch'. Your hook replies to THAT exact claim: reuse its key word and "
+                 "contradict or extend it with something concrete from FACTS. The whole script stays on that "
+                 "claim and ends by settling it. Do not repeat the clip word for word.")
+    if previous:
+        user += "\nHooks already used (yours must be different in wording AND structure):\n- " + "\n- ".join(previous)
+    user += "\nNever open with stock phrases like: " + ", ".join(STALE_OPENERS) + "."
     msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
     last: dict = {}
+    probs: list[str] = []
     for _ in range(tries):
         resp = groq_pool.chat(groq_pool.SMART, messages=msgs, max_tokens=1400,
                               response_format={"type": "json_object"}, require_content=True)
         last = json.loads(resp.choices[0].message.content)
         probs = check(last, facts)
+        if (why := stale(str(last.get("hook", "")), previous)):
+            probs.append("hook not fresh: " + why)
+        if not probs and (made := invented(str(last.get("script", "")), facts)):
+            probs.append("invented, not in FACTS (remove or rephrase as opinion): " + "; ".join(made))
         if not probs:
             return last
         msgs += [{"role": "assistant", "content": json.dumps(last)},
                  {"role": "user", "content": "Fix these and reply with the full JSON again: " + "; ".join(probs)}]
-    raise RuntimeError("script still breaks the rules after retries: " + "; ".join(check(last, facts)))
+    raise RuntimeError("script still breaks the rules after retries: " + "; ".join(probs))
 
 
 def queue(d: dict, day: dt.date | None = None) -> Path:
@@ -127,28 +174,41 @@ def main() -> int:
     ap.add_argument("--facts", default="", help="the real tools/numbers/results; nothing else may be claimed")
     ap.add_argument("--stitch", default="", help="trending clip URL/file: its opening becomes the --ref and the "
                                                  "reel opens on it (writes scripts/queue/<name>.stitch for CI)")
+    ap.add_argument("--hunt", action="store_true", help="find a fresh, real, viral clip whose claim this topic "
+                                                         "answers (vtuber/hookhunt.py) and stitch it")
     ap.add_argument("--print", action="store_true", help="show only, don't add to scripts/queue/")
     a = ap.parse_args()
     ref = a.ref
-    if a.stitch:
-        from vtuber import stitch  # noqa: PLC0415
+    from vtuber import hookhunt, stitch  # noqa: PLC0415
+    found = None
+    if a.hunt:
+        work = Path("output") / ".hunt"
+        work.mkdir(parents=True, exist_ok=True)
+        found = hookhunt.hunt(a.topic, work)
+        clip, cut, ref = Path(found["clip"]), found["cut"], found["says"]
+        print(f"clip: {found['url']} ({found['views']:,} views, {found['channel']})")
+        print(f"claim ({cut:.1f}s): {ref}")
+    elif a.stitch:
         work = Path("output") / ".stitch"
         work.mkdir(parents=True, exist_ok=True)
         clip = stitch.fetch(a.stitch, work) if stitch.is_url(a.stitch) else Path(a.stitch)
         cut, says = stitch.analyse(clip, work)
         ref = says or ref
         print(f"clip hook ({cut:.1f}s): {says or '(no speech)'}")
-    d = write(a.topic, ref, a.facts, stitched=bool(a.stitch))
-    if a.stitch and d.get("shape") != "stitch":
+    stitched = bool(a.stitch or found)
+    d = write(a.topic, ref, a.facts, stitched=stitched, previous=hookhunt.used_hooks())
+    if stitched and d.get("shape") != "stitch":
         d["shape"] = "stitch"
     print(f"shape: {d['shape']}\nhook: {d['hook']}\nviewer asks: {d['question']}\ntwist: {d['twist']}\n\n{d['script']}")
     if not a.print:
         p = queue(d)
-        if a.stitch:   # CI can't download from YouTube/IG: ship the trimmed clip via the private repo
+        if stitched:   # CI can't download from YouTube/IG: ship the trimmed clip via the private repo
             name = f"{p.stem}.mp4"
-            short = stitch.trim(clip, cut, work / name)
+            short = stitch.trim(clip, cut, work / name, start=(found or {}).get("start", 0.0),
+                                label=(found or {}).get("speaker", ""))
             p.with_suffix(".stitch").write_text(stitch.upload(short, name) + "\n", encoding="utf-8")
             print(f"clip -> {stitch.CLIP_REPO}/stitch/{name} ({cut:.1f}s)")
+        hookhunt.mark_used(found or {"id": a.stitch[-11:], "claim": ref}, d["hook"])   # never reuse clip or hook
         print(f"\nqueued -> {p}")
     return 0
 

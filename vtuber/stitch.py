@@ -30,7 +30,7 @@ def is_url(s: str) -> bool:
     return bool(URL.match(s or ""))
 
 
-def fetch(url: str, dest_dir: Path) -> Path:
+def fetch(url: str, dest_dir: Path, seconds: float = MAX_S + 4) -> Path:
     """Download one clip (<= 1080p, mp4) with yt-dlp. Whitelisted https URL only."""
     if not is_url(url):
         raise ValueError(f"stitch: not an https URL: {url[:80]!r}")
@@ -41,7 +41,7 @@ def fetch(url: str, dest_dir: Path) -> Path:
     # only the opening is ever used: fetch the first MAX_S + 4 s, not an 8-minute video
     r = subprocess.run(cmd + ["--no-playlist", "-q", "--no-warnings",
                               "-f", "bv*[height<=1920][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=1920]+ba/b",
-                              "--download-sections", f"*0-{MAX_S + 4:g}", "--force-keyframes-at-cuts",
+                              "--download-sections", f"*0-{seconds:g}", "--force-keyframes-at-cuts",
                               "--merge-output-format", "mp4", "-o", str(out), "--", url],
                        capture_output=True, text=True, timeout=300)
     got = sorted(dest_dir.glob("stitch.*"))
@@ -99,18 +99,39 @@ def analyse(clip: Path, work: Path) -> tuple[float, str]:
     return cut, text
 
 
-def prepend(clip: Path, seconds: float, reel: Path, out: Path) -> Path:
+FONT = Path(__file__).resolve().parents[1] / "assets" / "fonts" / "ArchivoBlack-Regular.ttf"
+LABEL_OK = re.compile(r"[^A-Za-z0-9 @._&'-]")
+
+
+def clean_label(text: str) -> str:
+    """Whitelist for the on-clip name: letters, digits, space and @._&'- only, 40 chars."""
+    return re.sub(r"\s+", " ", LABEL_OK.sub("", text or "")).strip()[:40]
+
+
+def _label_filter(label: str, work: Path) -> str:
+    """drawtext reading the name from a file (never inlined into the filter graph)."""
+    txt = work / "label.txt"
+    txt.write_text(label, encoding="utf-8")
+    esc = lambda p: p.resolve().as_posix().replace(":", r"\:")  # noqa: E731 -- ffmpeg path escaping
+    return (f",drawtext=fontfile='{esc(FONT)}':textfile='{esc(txt)}':fontsize=46:fontcolor=white:"
+            f"box=1:boxcolor=black@0.6:boxborderw=18:x=(w-text_w)/2:y=h*0.11")
+
+
+def prepend(clip: Path, seconds: float, reel: Path, out: Path, label: str = "") -> Path:
     """[clip 0..seconds, cover-cropped to 1080x1920] + [reel] -> out. Hard cut, no transition:
-    the snap from their clip to your face IS the twist landing."""
+    the snap from their clip to your face IS the twist landing. `label` (who is speaking) sits on the
+    clip so the viewer knows a real, named person said it."""
     _, has_audio = _probe(clip)
     reel_dur, reel_audio = _probe(reel)
     cover = (f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
              f"fps={FPS},setsar=1,format=yuv420p")
+    label = clean_label(label)
+    cover0 = cover + (_label_filter(label, out.parent) if label and FONT.exists() else "")
     norm = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
     a0 = (f"[0:a]atrim=0:{seconds},asetpts=PTS-STARTPTS,{norm}[a0]" if has_audio
           else f"anullsrc=r=48000:cl=stereo,atrim=0:{seconds},{norm}[a0]")
     a1 = f"[1:a]{norm}[a1]" if reel_audio else f"anullsrc=r=48000:cl=stereo,atrim=0:{reel_dur:.3f},{norm}[a1]"
-    graph = (f"[0:v]trim=0:{seconds},setpts=PTS-STARTPTS,{cover}[v0];{a0};"
+    graph = (f"[0:v]trim=0:{seconds},setpts=PTS-STARTPTS,{cover0}[v0];{a0};"
              f"[1:v]setpts=PTS-STARTPTS,{cover}[v1];{a1};[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]")
     r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(clip), "-i", str(reel), "-filter_complex", graph,
                         "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-crf", "18", "-preset", "veryfast",
@@ -125,10 +146,13 @@ CLIP_REPO = "shauryalowkeygotaura/vtuber-render-memes"   # PRIVATE; CI already c
 CLIP_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}\.mp4$")
 
 
-def trim(clip: Path, seconds: float, out: Path) -> Path:
-    """Just the hook window, re-encoded small: what travels to CI instead of a URL CI can't open."""
-    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(clip), "-t", f"{seconds:.2f}",
-                        "-c:v", "libx264", "-crf", "20", "-preset", "veryfast", "-c:a", "aac", "-b:a", "160k",
+def trim(clip: Path, seconds: float, out: Path, start: float = 0.0, label: str = "") -> Path:
+    """Just the hook window, re-encoded small, already 1080x1920 with the speaker's name burned in:
+    what travels to CI instead of a URL CI can't open (and CI never has to know the name)."""
+    vf = (f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS},setsar=1,format=yuv420p"
+          + (_label_filter(clean_label(label), out.parent) if clean_label(label) and FONT.exists() else ""))
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{start:.2f}", "-i", str(clip), "-t", f"{seconds:.2f}",
+                        "-vf", vf, "-c:v", "libx264", "-crf", "20", "-preset", "veryfast", "-c:a", "aac", "-b:a", "160k",
                         "-movflags", "+faststart", str(out)], capture_output=True, text=True)
     if r.returncode != 0 or not out.exists():
         raise RuntimeError(f"stitch: trim failed: {r.stderr[-200:]}")
