@@ -258,6 +258,8 @@ def render(edit: dict, out: Path, puppet: Puppet | None = None, use_broll: bool 
     clips: list = []
     # b-roll mode lives in the plan so `--edit` re-renders keep it: stock | styled | mix (Groq decides per shot)
     mode = edit.get("broll_mode", "stock")
+    if mode == "none":   # saved by `reel.py --broll none`: an --edit re-render stays avatar-only
+        use_broll = False
     mode = mode if mode in styled.MODES else "stock"
     look = styled.choose_style(edit.get("broll_style", "auto"),
                                " ".join(b.get("text", "") for b in beats[:2]))
@@ -293,7 +295,7 @@ def render(edit: dict, out: Path, puppet: Puppet | None = None, use_broll: bool 
             except RuntimeError as e:
                 print(f"  broll off: {e}", file=sys.stderr)
                 use_broll = mode != "stock"   # no Pexels key: mix still draws its scenes
-        if clip is None and mode == "mix" and i not in drawn:
+        if clip is None and use_broll and mode == "mix" and i not in drawn:   # --broll none means none
             clip = draw(i)   # stock had nothing on-topic (or no key): a drawn card beats a generic clip
         clips.append(clip)
     print(f"  b-roll ready in {time.time() - t0:.0f}s ({mode}, {look}, "

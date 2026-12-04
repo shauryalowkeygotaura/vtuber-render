@@ -23,6 +23,10 @@ from pathlib import Path
 
 W, H, FPS = 1080, 1920, 30
 MIN_S, MAX_S = 1.5, 6.0
+# A clip this short or shorter arrives already cut on a whole sentence (hookhunt allows 7 s lines + padding)
+# and is played WHOLE. It was MAX_S + 0.5: run 47346367534 re-cut a 7.2 s Duplex line at 3.2 s, mid-sentence.
+TRIMMED_MAX = 8.0
+FADE = 0.06   # s of audio fade either side of the cut: a hard video cut, no click
 URL = re.compile(r"^https://[A-Za-z0-9.-]+\.[A-Za-z]{2,}(/[A-Za-z0-9._~/?=&%+:@-]*)?$")
 
 
@@ -141,9 +145,10 @@ def prepend(clip: Path, seconds: float, reel: Path, out: Path, label: str = "") 
     label = clean_label(label)
     cover0 = FIT + (_label_filter(label, out.parent) if label and FONT.exists() else "")
     norm = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
-    a0 = (f"[0:a]atrim=0:{seconds},asetpts=PTS-STARTPTS,{norm}[a0]" if has_audio
+    a0 = (f"[0:a]atrim=0:{seconds},asetpts=PTS-STARTPTS,{norm},"
+          f"afade=t=out:st={max(0.0, seconds - FADE):.3f}:d={FADE}[a0]" if has_audio
           else f"anullsrc=r=48000:cl=stereo,atrim=0:{seconds},{norm}[a0]")
-    a1 = f"[1:a]{norm}[a1]" if reel_audio else f"anullsrc=r=48000:cl=stereo,atrim=0:{reel_dur:.3f},{norm}[a1]"
+    a1 = f"[1:a]{norm},afade=t=in:d={FADE / 2}[a1]" if reel_audio else f"anullsrc=r=48000:cl=stereo,atrim=0:{reel_dur:.3f},{norm}[a1]"
     graph = (f"[0:v]trim=0:{seconds},setpts=PTS-STARTPTS,{cover0}[v0];{a0};"
              f"[1:v]setpts=PTS-STARTPTS,{cover}[v1];{a1};[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]")
     r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(clip), "-i", str(reel), "-filter_complex", graph,

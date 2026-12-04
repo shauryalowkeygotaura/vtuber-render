@@ -80,9 +80,10 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--no-llm", action="store_true")
     ap.add_argument("--no-broll", action="store_true")
-    ap.add_argument("--broll", choices=("stock", "styled", "mix"),
+    ap.add_argument("--broll", choices=("stock", "styled", "mix", "none"),
                     help="stock = Pexels (default); styled = code-drawn scenes only; mix = Groq picks stock or drawn "
-                         "per shot (whichever shows the line best), drawn wherever stock has nothing good")
+                         "per shot (whichever shows the line best), drawn wherever stock has nothing good; "
+                         "none = avatar only, no b-roll at all (same as --no-broll)")
     ap.add_argument("--style", choices=("papercut", "sketch", "anatomy", "auto"),
                     help="look for drawn scenes: papercut, sketch (soft hand-drawn), anatomy (isometric instrument), auto (papercut or sketch, one per reel)")
     ap.add_argument("--music", default=None,
@@ -92,6 +93,8 @@ def main() -> int:
                                      "the avatar's script is the twist (@robertmckeaveney stitch shape)")
     ap.add_argument("--name")
     a = ap.parse_args()
+    if a.broll == "none":
+        a.no_broll = True
 
     (ROOT / "output").mkdir(exist_ok=True)
     (ROOT / "edits").mkdir(exist_ok=True)
@@ -159,7 +162,7 @@ def main() -> int:
         clip = stitch.fetch(a.stitch, work) if stitch.is_url(a.stitch) else Path(a.stitch)
         dur, _ = stitch._probe(clip)
         # an already-trimmed clip (hookwriter --stitch) is used whole; a full video is cut at its first sentence
-        cut, says = (dur, "") if 0 < dur <= stitch.MAX_S + 0.5 else stitch.analyse(clip, work)
+        cut, says = (dur, "") if 0 < dur <= stitch.TRIMMED_MAX else stitch.analyse(clip, work)
         twist = out.with_name(f"{name}.twist.mp4")
         out.replace(twist)
         stitch.prepend(clip, cut, twist, out)
