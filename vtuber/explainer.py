@@ -37,7 +37,7 @@ W, H, FPS = 1080, 1920, 30
 S = 2                                  # supersampling for clean edges
 PX, PY, PW, PH = 40, 130, 1000, 880    # the graphic's panel, frame coords (avatar stands below it)
 CACHE = ROOT / "assets" / "explainer"
-VERSION = 3
+VERSION = 4
 TYPES = ("flow", "versus", "phone", "counter", "checklist", "words", "terminal")
 
 FONT_BOLD = ROOT / "assets" / "fonts" / "ArchivoBlack-Regular.ttf"
@@ -628,11 +628,23 @@ def _words_fallback(line: str) -> dict:
 
 
 def _script_line(heard: str, sentences: list[str]) -> str:
-    """The written sentence a spoken line came from (Whisper mis-hears names: 'Grok', 'Seal arrow')."""
+    """The written words a spoken line came from (Whisper mis-hears names: 'Grok', 'Seal arrow').
+    Lines are beat FRAGMENTS, not sentences: matching whole sentences mapped "Silero VAD waits for the" to
+    "Every part is free to use" (run 47381810684). So: best same-length window of the script's words."""
     import difflib  # noqa: PLC0415
-    best = max(sentences, key=lambda s: difflib.SequenceMatcher(None, heard.lower(), s.lower()).ratio(),
-               default=heard)
-    return best if difflib.SequenceMatcher(None, heard.lower(), best.lower()).ratio() > 0.5 else heard
+    words = " ".join(sentences).split()
+    n = len(heard.split())
+    if not words or not n:
+        return heard
+    key = heard.lower()
+    best, score = heard, 0.0
+    for size in range(max(1, n - 2), n + 3):      # "Seal arrow" is 2 words for 1 written one
+        for i in range(0, max(1, len(words) - size + 1)):
+            cand = " ".join(words[i:i + size])
+            r = difflib.SequenceMatcher(None, key, cand.lower()).ratio()
+            if r > score:
+                best, score = cand, r
+    return best if score > 0.6 else heard
 
 
 REPAIR = ("These graphics break the rules (a number not said in the script, a word or claim the script doesn't "

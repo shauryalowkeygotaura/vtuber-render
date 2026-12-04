@@ -39,3 +39,9 @@ def test_plan_never_repeats_a_type(monkeypatch):
     monkeypatch.setattr(gp, "chat", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("offline")))
     out = ex.plan(["Groq Whisper listens closely", "Silero waits for pauses", "Orpheus speaks back"])
     assert all(a["type"] != b["type"] for a, b in zip(out, out[1:]))
+
+
+def test_fragment_maps_to_its_own_words_not_another_sentence():
+    sents = [s for s in SCRIPT.replace(". ", ".|").split("|")]
+    assert ex._script_line("Seal arrow VAD waits for the", sents).startswith("Silero VAD waits")
+    assert ex._script_line("Grok Whisper listens,", sents) == "Groq Whisper listens,"
