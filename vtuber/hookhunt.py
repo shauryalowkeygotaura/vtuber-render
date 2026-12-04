@@ -88,8 +88,8 @@ def queries_for(topic: str, subj: dict | None = None, avoid: list[str] | None = 
         "List 6 YouTube searches (3-6 words) for famous or viral real moments where that subject is ON "
         "SCREEN or the person talks about it directly: well-known product demos and keynotes, viral rants, "
         "news segments, interviews, podcasts. At least 3 must name a SPECIFIC iconic moment you know "
-        "happened for this subject (event + product or person, the way 'Steve Jobs iPhone 2007 keynote' "
-        "names one): those are the clips viewers recognise. Never search for tutorials, code or icons. "
+        "happened for THIS subject (event + product or person): those are the clips viewers recognise. "
+        "Never search for tutorials, code or icons. "
         "Short and broad, never an invented quote.\n"
         + (("Already searched, found nothing usable (go DIFFERENT and BROADER: fewer years and product "
             "names, more viral talking moments about the subject): " + "; ".join(avoid) + "\n") if avoid else "")
@@ -279,7 +279,10 @@ def hunt(topic: str, work: Path, max_checks: int = 10, log=print) -> dict:
     tried_q: list[str] = []
     seen = used()
     for rnd in range(1, ROUNDS + 1):
-        qs = queries_for(topic, subj, avoid=tried_q)
+        done = {q.lower() for q in tried_q}
+        qs = [q for q in queries_for(topic, subj, avoid=tried_q) if q.lower() not in done]   # Groq repeats itself
+        if not qs:
+            log(f"round {rnd}: no new searches"); continue
         tried_q += qs
         log(f"round {rnd} searching: {qs}")
         cands = [c for c in search(qs) if c["id"] not in seen]
