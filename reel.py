@@ -140,7 +140,10 @@ def main() -> int:
         caps = talk.caption_chunks(words or talk.words_from_beats(beats))
         edit = {"seed": a.seed, "audio": str(audio), "beats": shots,
                 "captions": [{"text": c[0], "start": round(c[1], 3), "end": round(c[2], 3)} for c in caps],
-                "mouth": mouth, "widen": widen}
+                "mouth": mouth, "widen": widen,
+                # the written script: explainer graphics spell names from it, not from Whisper's
+                # transcript of the TTS ("Grok model", "Seal arrow VAD" for Silero in run 47376933674)
+                "script": text if a.script else ""}
         edit_path = ROOT / "edits" / f"{name}.json"
         # beats first and readable; the long per-frame tracks last
         edit_path.write_text(json.dumps(edit, indent=1, ensure_ascii=False), encoding="utf-8")

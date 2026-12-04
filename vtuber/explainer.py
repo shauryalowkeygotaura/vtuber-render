@@ -37,8 +37,8 @@ W, H, FPS = 1080, 1920, 30
 S = 2                                  # supersampling for clean edges
 PX, PY, PW, PH = 40, 130, 1000, 880    # the graphic's panel, frame coords (avatar stands below it)
 CACHE = ROOT / "assets" / "explainer"
-VERSION = 1
-TYPES = ("flow", "versus", "phone", "counter", "checklist", "words")
+VERSION = 2
+TYPES = ("flow", "versus", "phone", "counter", "checklist", "words", "terminal")
 
 FONT_BOLD = ROOT / "assets" / "fonts" / "ArchivoBlack-Regular.ttf"
 FONT_MONO = ROOT / "assets" / "fonts" / "JetBrainsMono-ExtraBold.ttf"
@@ -144,14 +144,14 @@ def _flow(img: Image.Image, d: ImageDraw.ImageDraw, sp: dict, t: float, dur: flo
     nodes = sp["nodes"]
     n = len(nodes)
     title(d, sp.get("title", ""), t)
-    # layout: one row for <= 3, a snake of two rows for 4-5 (row 2 runs right-to-left)
-    k = n if n <= 3 else (n + 1) // 2          # nodes in the top row
-    nw = min(290, (PW - 60 - (k - 1) * 60) / k)
-    nh = 150
-    xs = [30 + nw / 2 + j * (PW - 60 - nw) / (k - 1) for j in range(k)] if k > 1 else [PW / 2]
-    y0, y1 = (PH * 0.52, 0) if n <= 3 else (PH * 0.34, PH * 0.74)
-    # top row left to right, bottom row comes back right to left under it (a snake)
-    centres = {i: (xs[i], y0) if i < k else (xs[k - 1 - (i - k)], y1) for i in range(n)}
+    # a vertical zigzag down the tall 9:16 panel: big readable boxes, diagonal arrows (run 47376933674's
+    # sideways row shrank 3 labels to unreadable)
+    nw = 560
+    gap = 46
+    nh = min(150, (PH - 120 - (n - 1) * gap) / n)
+    top = 120 + (PH - 120 - (n * nh + (n - 1) * gap)) / 2
+    centres = {i: (PW / 2 + (-110 if i % 2 == 0 else 110) * (n > 2), top + nh / 2 + i * (nh + gap))
+               for i in range(n)}
     step = min(0.5, max(0.25, dur * 0.55 / n))
     built = 0.2 + n * step
     # packet runs once everything is built: highlights the node it is passing through
@@ -161,11 +161,7 @@ def _flow(img: Image.Image, d: ImageDraw.ImageDraw, sp: dict, t: float, dur: flo
     for i in range(n - 1):
         a, b = centres[i], centres[i + 1]
         p = prog(t, 0.2 + i * step + step * 0.6, step * 0.7)
-        if abs(a[1] - b[1]) < 1:   # same row: edge to edge
-            sgn = 1 if b[0] > a[0] else -1
-            arrow(d, (a[0] + sgn * nw / 2, a[1]), (b[0] - sgn * (nw / 2 + 6), b[1]), p)
-        else:                       # row change: straight down
-            arrow(d, (a[0], a[1] + nh / 2), (b[0], b[1] - nh / 2 - 6), p)
+        arrow(d, (a[0], a[1] + nh / 2), (b[0], b[1] - nh / 2 - 6), p)
     if pk >= 0:   # the packet runs UNDER the boxes: it vanishes into each one as that box lights up
         seg = min(n - 2, int(pk * (n - 1))) if n > 1 else 0
         f = pk * (n - 1) - seg
@@ -181,7 +177,7 @@ def _flow(img: Image.Image, d: ImageDraw.ImageDraw, sp: dict, t: float, dur: flo
         w, h = nw * a, nh * a
         lit = i == hot
         box(d, cx - w / 2, cy - h / 2, w, h, CARD, 24, outline=ACCENT if lit else None, width=7 if lit else 0)
-        f = fit(name, FONT_BOLD, 44, nw - 36)
+        f = fit(name, FONT_BOLD, 60, nw - 90)
         text_c(d, cx, cy + 6, name, f, INK)
         # step number badge
         r = 24 * a
@@ -309,7 +305,7 @@ def _checklist(img, d, sp: dict, t: float, dur: float) -> None:
     title(d, sp.get("title", ""), t)
     items = sp["items"]
     step = min(0.55, max(0.3, (dur - 0.4) / len(items)))
-    rh = 140
+    rh = 165
     y0 = 140 + (4 - len(items)) * rh / 2
     for k, it in enumerate(items):
         a = out_cubic(prog(t, 0.15 + k * step, 0.3))
@@ -330,7 +326,7 @@ def _checklist(img, d, sp: dict, t: float, dur: float) -> None:
                 q = (c - 0.5) * 2
                 e = (p2[0] + (p3[0] - p2[0]) * q, p2[1] + (p3[1] - p2[1]) * q)
                 d.line([p2[0] * S, p2[1] * S, e[0] * S, e[1] * S], fill=GREEN, width=int(11 * S))
-        d.text(((bx + 100) * S, (y + rh / 2) * S), it, font=fit(it, FONT_BOLD, 52, PW - 300), fill=INK, anchor="lm")
+        d.text(((bx + 100) * S, (y + rh / 2) * S), it, font=fit(it, FONT_BOLD, 62, PW - 300), fill=INK, anchor="lm")
 
 
 def _words(img, d, sp: dict, t: float, dur: float) -> None:
@@ -351,7 +347,37 @@ def _words(img, d, sp: dict, t: float, dur: float) -> None:
         text_c(d, PW / 2, cy + 6, w.upper(), f, INK if (k == hi and p >= 1) else (WHITE if k % 2 == 0 else ACCENT))
 
 
-DRAW = {"flow": _flow, "versus": _versus, "phone": _phone, "counter": _counter, "checklist": _checklist,
+def _terminal(img, d, sp: dict, t: float, dur: float) -> None:
+    """A code window typing the line out: the fallback, and a different look from `words`."""
+    lines = sp["lines"]
+    x, y, w = 40, 150, PW - 80
+    fm = font(str(FONT_MONO), 46)
+    wrapped = [w_ for ln in lines for w_ in wrap(ln, fm, w - 110)][:6]
+    h = 150 + 70 * len(wrapped)
+    y = max(150, (PH - h) / 2)   # centred in the panel, not stuck to its top edge
+    k = out_cubic(prog(t, 0.0, 0.3))
+    y += 40 * (1 - k)
+    box(d, x, y, w, h, (22, 24, 30, int(255 * k)), 26)
+    d.rounded_rectangle([x * S, y * S, (x + w) * S, (y + 64) * S], 26 * S, fill=(44, 47, 58, int(255 * k)))
+    d.rectangle([x * S, (y + 40) * S, (x + w) * S, (y + 64) * S], fill=(44, 47, 58, int(255 * k)))
+    for j, c in enumerate((RED, YELLOW, GREEN)):
+        cx = x + 40 + j * 40
+        d.ellipse([(cx - 11) * S, (y + 21) * S, (cx + 11) * S, (y + 43) * S], fill=fade(c, k))
+    total = sum(len(ln) for ln in wrapped)
+    shown = int(total * clamp((t - 0.25) / max(0.5, dur * 0.7)))
+    cy = y + 100
+    for ln in wrapped:
+        part = ln[:max(0, shown)]
+        shown -= len(ln)
+        d.text(((x + 40) * S, cy * S), "$ " if ln is wrapped[0] else "  ", font=fm, fill=ACCENT)
+        d.text(((x + 100) * S, cy * S), part, font=fm, fill=GREEN)
+        if 0 <= shown + len(ln) <= len(ln) and int(t * 3) % 2 == 0:   # blinking cursor at the typing point
+            cx = x + 100 + fm.getlength(part) / S + 4
+            d.rectangle([cx * S, (cy + 4) * S, (cx + 26) * S, (cy + 52) * S], fill=GREEN)
+        cy += 70
+
+
+DRAW = {"terminal": _terminal, "flow": _flow, "versus": _versus, "phone": _phone, "counter": _counter, "checklist": _checklist,
         "words": _words}
 
 
@@ -452,7 +478,35 @@ Rules:
 2. NEVER the same type on two lines in a row. Use at least 4 different types across the reel.
 3. Numbers ONLY if that exact number is said in the script (zero = 0). Never invent prices or stats.
 4. Rich over minimal: flows with every step the line names, bubbles that are a real exchange.
+5. Names, labels and claims come from the WRITTEN SCRIPT (spell them exactly as written there). Never add a
+   claim the script doesn't make (no "faster", "better", no rival the script doesn't name).
+6. Never chop a sentence into boxes: "zero -> dollars -> per minute" is NOT a flow. Flow nodes are separate
+   THINGS that hand work to each other. Checklist items are short phrases, not single words. A phone shows a
+   real exchange between "caller" and "ai".
+
+Example, a different reel (do not copy its content):
+0: "My invoices used to take me four hours a week."   -> counter from 4 to 0? NO, 0 is not said. Use
+   {"type":"words","words":["four","hours","a week"],"highlight":0}
+1: "Now Gmail sends them to n8n, n8n reads them with Groq, and Sheets logs everything."
+   -> {"type":"flow","title":"invoice bot","nodes":["Gmail","n8n","Groq","Sheets"]}
+2: "A client emails at midnight and gets an answer in seconds."
+   -> {"type":"phone","caller":"Client","bubbles":[["caller","Did you get my invoice?"],["ai","Yes, logged. Paid by Friday."]]}
+3: "Accountants charge per invoice, mine runs for free."
+   -> {"type":"versus","left":{"label":"Accountant","value":"per invoice"},"right":{"label":"Mine","value":"free"},"winner":"right","stamp":"free"}
+4: "It reads, files and replies on its own."
+   -> {"type":"checklist","title":"on its own","items":["Reads invoices","Files them","Replies to clients"]}
 Reply JSON: {"shots":[{"i":0, ...graphic...}, ...]} with one entry per line."""
+
+
+def _vocab(text: str) -> set[str]:
+    return {w.rstrip("s") for w in re.findall(r"[a-z0-9]+", text.lower())}
+
+
+def _in_script(text: str, vocab: set[str]) -> bool:
+    """Every real word of `text` is said in the script (plural-insensitive). Run 47376933674 put 'Manual Code'
+    and a 'FASTER' stamp on screen: neither is in the script."""
+    words = [w.rstrip("s") for w in re.findall(r"[a-z0-9]+", text.lower()) if len(w) > 2]
+    return all(w in vocab for w in words)
 
 
 def _num(x) -> float | None:
@@ -463,31 +517,72 @@ def _num(x) -> float | None:
         return None
 
 
-def validate(g: dict, line: str, allowed: set[float]) -> dict | None:
-    """Whitelist one graphic spec; None if it can't be drawn honestly."""
+def _chopped(nodes: list[str], line: str) -> bool:
+    """Nodes that are just the line's own consecutive words ('zero', 'dollars', 'per minute')."""
+    norm = lambda s: " ".join(re.findall(r"[a-z0-9]+", s.lower()))  # noqa: E731
+    return bool(line) and norm(" ".join(nodes)) in norm(line)
+
+
+GENERIC = _vocab("them me mine you yours old new before after paid free per minute min winner the cost price "
+                 "caller ai bot stack it does step")
+
+
+def names_in(script: str) -> set[str]:
+    """Product and people names (Groq, Silero, Pipecat...): words capitalised mid-sentence, plus sentence-first
+    capitals that aren't ordinary words ("Pipecat stitches..." yes, "Every part..." no)."""
+    from vtuber.hookhunt import EN_COMMON  # noqa: PLC0415
+    common = EN_COMMON | STOP | {"every", "wait", "comment", "now", "then", "here", "there", "most", "some",
+                                 "just", "also", "still", "yes", "no", "okay", "but", "first", "next", "last"}
+    out = set()
+    for sent in re.split(r"(?<=[.?!])\s+", script.strip()):
+        for k, m in enumerate(re.finditer(r"\b([A-Z][A-Za-z0-9]+)", sent)):
+            w = m.group(1).lower()
+            if m.start() > 0 or w not in common:
+                out.add(w)
+    return out
+
+
+def validate(g: dict, line: str, allowed: set[float], vocab: set[str] | None = None,
+             names: set[str] | None = None) -> dict | None:
+    """Whitelist one graphic spec; None if it can't be drawn honestly. With `vocab` (the script's words),
+    every name/label/claim on screen must be something the script says."""
     t = g.get("type")
+    ok = (lambda s: _in_script(s, vocab | GENERIC)) if vocab else (lambda s: True)  # noqa: E731
     if t == "flow":
-        nodes = [_s(n, 14) for n in (g.get("nodes") or []) if _s(n, 14)][:5]
-        return {"type": t, "title": _s(g.get("title"), 30), "nodes": nodes} if len(nodes) >= 2 else None
+        nodes = [_s(n, 14) for n in (g.get("nodes") or []) if _s(n, 14) and ok(_s(n, 14))][:5]
+        if names:   # a box is a THING: a name, or a multi-word step. "Pipecat -> Python -> stitches" was not
+            nodes = [n for n in nodes if len(n.split()) > 1 or n.lower() in names]
+        # 3+ real steps: a 2-box "Google -> stage" flow is a diagram of nothing; and a sentence chopped into
+        # boxes ("zero -> dollars -> per minute") is not a flow either
+        if len(nodes) < 3 or _chopped(nodes, line):
+            return None
+        return {"type": t, "title": _s(g.get("title"), 30), "nodes": nodes}
     if t == "versus":
         L, R = g.get("left") or {}, g.get("right") or {}
-        sides = {k: {"label": _s(v.get("label"), 14), "value": _s(v.get("value"), 12)} for k, v in
+        sides = {k: {"label": _s(v.get("label"), 14), "value": _s(v.get("value"), 16)} for k, v in
                  (("left", L), ("right", R)) if isinstance(v, dict)}
         if len(sides) < 2 or not all(s["label"] and s["value"] for s in sides.values()):
             return None
-        for s in sides.values():   # a number on a card must be one the script says
+        for s in sides.values():   # numbers must be said; words must be the script's
             for n in re.findall(r"\d+(?:\.\d+)?", s["value"]):
                 if float(n) not in allowed:
                     return None
+            if not (ok(s["label"]) and ok(re.sub(r"[\d$.,/%]", " ", s["value"]))):
+                return None
+        stamp = _s(g.get("stamp"), 10)
         return {"type": t, "title": _s(g.get("title"), 30), **sides,
                 "winner": g.get("winner") if g.get("winner") in ("left", "right") else "right",
-                "stamp": _s(g.get("stamp"), 10) or "WINNER"}
+                "stamp": stamp if stamp and ok(stamp) else "WINNER"}
     if t == "phone":
         bub = []
         for b in (g.get("bubbles") or [])[:3]:
             if isinstance(b, (list, tuple)) and len(b) == 2 and _s(b[1], 40):
                 bub.append(("ai" if b[0] == "ai" else "caller", _s(b[1], 40)))
-        return {"type": t, "caller": _s(g.get("caller"), 16) or "Caller", "bubbles": bub} if bub else None
+        # a call is an EXCHANGE between a caller and the AI: one lonely "Start" bubble (run 47376933674) or a
+        # "caller" reading out the stack reads as nothing
+        if len(bub) < 2 or {w for w, _ in bub} != {"ai", "caller"}:
+            return None
+        return {"type": t, "caller": _s(g.get("caller"), 16) or "Caller", "bubbles": bub}
     if t == "counter":
         a, b = _num(g.get("from")), _num(g.get("to"))
         if a is None or b is None or a == b or a not in allowed or b not in allowed:
@@ -496,10 +591,13 @@ def validate(g: dict, line: str, allowed: set[float]) -> dict | None:
                 "prefix": "$" if g.get("prefix") == "$" else "", "suffix": _s(g.get("suffix"), 6),
                 "decimals": max(0, min(2, int(_num(g.get("decimals")) or 0))), "label": _s(g.get("label"), 26)}
     if t == "checklist":
-        items = [_s(x, 24) for x in (g.get("items") or []) if _s(x, 24)][:4]
+        items = [_s(x, 24) for x in (g.get("items") or []) if _s(x, 24) and ok(_s(x, 24))][:4]
+        if items and all(len(x.split()) == 1 for x in items):   # "appointments / Hindi / needed" is chopped words
+            return None
         return {"type": t, "title": _s(g.get("title"), 30), "items": items} if len(items) >= 2 else None
     if t == "words":
-        words = [_s(x, 14) for x in (g.get("words") or []) if _s(x, 14)][:4]
+        # whole words only: _s cut "books appointments" to "BOOKS APPOINTM" on screen
+        words = [_s(x, 99) for x in (g.get("words") or []) if 0 < len(_s(x, 99)) <= 16 and ok(_s(x, 99))][:4]
         if not words:
             return None
         hi = int(_num(g.get("highlight")) or 0)
@@ -510,9 +608,35 @@ def validate(g: dict, line: str, allowed: set[float]) -> dict | None:
 STOP = {"the", "a", "an", "and", "to", "of", "it", "is", "i", "you", "so", "that", "this", "for", "in", "on", "my"}
 
 
-def fallback(line: str) -> dict:
-    words = [w for w in re.findall(r"[A-Za-z$0-9']+", line) if w.lower() not in STOP][:3] or ["..."]
-    return {"type": "words", "words": [_s(w, 14) for w in words], "highlight": len(words) - 1}
+def fallback(line: str, prev: str | None = None) -> dict:
+    """The line typed out in a code window (whole sentence: chopping it into 3 words read as noise), or a
+    words card when the previous line was already a terminal."""
+    if prev != "terminal":
+        return {"type": "terminal", "lines": [_s(line, 160)]}
+    return _words_fallback(line)
+
+
+def _words_fallback(line: str) -> dict:
+    """Words card from the line's CONTENT words: names, numbers and long words beat 'I built mine'."""
+    toks = [w for w in re.findall(r"[A-Za-z$0-9']+", line) if w.lower() not in STOP and w.lower() not in GENERIC]
+    score = lambda w: (w[0].isupper() or w[0].isdigit() or w[0] == "$") * 10 + len(w)  # noqa: E731
+    keep = set(sorted(dict.fromkeys(toks), key=score, reverse=True)[:3])
+    words = [w for w in dict.fromkeys(toks) if w in keep] or ["..."]
+    words = [w for w in words if len(w) <= 16] or ["..."]
+    return {"type": "words", "words": [_s(w, 16) for w in words], "highlight": len(words) - 1}
+
+
+def _script_line(heard: str, sentences: list[str]) -> str:
+    """The written sentence a spoken line came from (Whisper mis-hears names: 'Grok', 'Seal arrow')."""
+    import difflib  # noqa: PLC0415
+    best = max(sentences, key=lambda s: difflib.SequenceMatcher(None, heard.lower(), s.lower()).ratio(),
+               default=heard)
+    return best if difflib.SequenceMatcher(None, heard.lower(), best.lower()).ratio() > 0.5 else heard
+
+
+REPAIR = ("These graphics break the rules (a number not said in the script, a word or claim the script doesn't "
+          "make, a phone with fewer than 2 bubbles, a flow with fewer than 3 real steps, a counter whose from "
+          "equals to, a missing field). Redo ONLY these lines, same JSON shape:\n")
 
 
 def allowed_numbers(text: str) -> set[float]:
@@ -522,28 +646,52 @@ def allowed_numbers(text: str) -> set[float]:
     return out
 
 
-def plan(lines: list[str]) -> list[dict]:
-    """One graphic per line. Never the same type twice in a row; bad or missing specs fall back to words."""
-    allowed = allowed_numbers(" ".join(lines))
+def plan(lines: list[str], script: str = "") -> list[dict]:
+    """One graphic per line. Never the same type twice in a row; bad or missing specs fall back to words.
+    `script`: the written script, so names are spelled right and nothing off-script reaches the screen."""
+    allowed = allowed_numbers(" ".join(lines) + " " + script)
+    vocab = _vocab(script) if script else None   # script only: heard lines carry "Grok", "Seal arrow"
+    names = names_in(script) if script else None
+    sentences = [x for x in re.split(r"(?<=[.?!])\s+", script.strip()) if x] if script else []
     picks: dict[int, dict] = {}
+
+    def good(i: int) -> bool:
+        g = picks.get(i) or {}
+        prev = (picks.get(i - 1) or {}).get("type") if i else None
+        return bool(validate(g, lines[i], allowed, vocab, names)) and g.get("type") != prev
+
     try:
         from vtuber import groq_pool  # noqa: PLC0415
-        user = "\n".join(f"{i}: {ln}" for i, ln in enumerate(lines))
-        r = groq_pool.chat(groq_pool.SMART, max_tokens=3000, response_format={"type": "json_object"},
-                           require_content=True, messages=[{"role": "system", "content": PLAN_PROMPT},
-                                                           {"role": "user", "content": user}])
-        for g in json.loads(r.choices[0].message.content).get("shots", []):
-            if isinstance(g, dict) and isinstance(g.get("i"), int):
-                picks[g["i"]] = g
+
+        def ask(msgs: list) -> str:
+            r = groq_pool.chat(groq_pool.SMART, max_tokens=3000, response_format={"type": "json_object"},
+                               require_content=True, messages=msgs)
+            txt = r.choices[0].message.content
+            for g in json.loads(txt).get("shots", []):
+                if isinstance(g, dict) and isinstance(g.get("i"), int) and 0 <= g["i"] < len(lines):
+                    picks[g["i"]] = g
+            return txt
+
+        user = ((f"WRITTEN SCRIPT (spell every name exactly like this):\n{script.strip()}\n\n" if script else "")
+                + "LINES (one graphic each):\n" + "\n".join(f"{i}: {_script_line(ln, sentences)}"
+                                                             for i, ln in enumerate(lines)))
+        msgs = [{"role": "system", "content": PLAN_PROMPT}, {"role": "user", "content": user}]
+        msgs.append({"role": "assistant", "content": ask(msgs)})
+        bad = [i for i in range(len(lines)) if not good(i)]
+        if bad:   # one repair round, like hookwriter: tell it what broke instead of silently falling back
+            msgs.append({"role": "user", "content": REPAIR + "\n".join(
+                f"{i}: {json.dumps(picks.get(i) or {})}" for i in bad)
+                + "\nAlso never the same type as the line before or after it."})
+            ask(msgs)
     except Exception as e:  # noqa: BLE001 -- Groq down: every line still gets a graphic
         print(f"  explainer plan failed ({str(e)[:80]}): words only", file=sys.stderr)
     out: list[dict] = []
     for i, ln in enumerate(lines):
-        g = validate(picks.get(i) or {}, ln, allowed) or fallback(ln)
-        if out and g["type"] == out[-1]["type"]:   # repetition is what loses the middle
-            alt = fallback(ln)
-            g = alt if out[-1]["type"] != "words" else {"type": "checklist", "title": "",
-                                                        "items": alt["words"]} if len(alt["words"]) >= 2 else g
+        prev = out[-1]["type"] if out else None
+        src = _script_line(ln, sentences)
+        g = validate(picks.get(i) or {}, ln, allowed, vocab, names) or fallback(src, prev)
+        if g["type"] == prev:   # repetition is what loses the middle: terminal and words alternate
+            g = fallback(src, prev)
         out.append(g)
     return out
 

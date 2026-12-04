@@ -247,7 +247,7 @@ def default_workers(free_gb: float | None = None, cpus: int | None = None) -> in
     return max(1, min(6, cpus // 3, by_mem))
 
 
-def _explain(beats: list[dict]) -> list:
+def _explain(beats: list[dict], script: str = "") -> list:
     """One explainer graphic per spoken LINE (a split long line shares its graphic), the avatar moved under
     the panel, alternating sides so consecutive lines never look the same. Returns (clip, offset) per beat."""
     from vtuber import explainer
@@ -258,7 +258,7 @@ def _explain(beats: list[dict]) -> list:
         else:
             groups.append([i])
     lines = [" ".join(dict.fromkeys(beats[k].get("text", "") for k in g)) for g in groups]
-    specs = explainer.plan(lines)
+    specs = explainer.plan(lines, script)
     clips: list = [None] * len(beats)
     for gi, (g, sp) in enumerate(zip(groups, specs)):
         t0, t1 = beats[g[0]]["start"], beats[g[-1]]["end"]
@@ -331,7 +331,7 @@ def render(edit: dict, out: Path, puppet: Puppet | None = None, use_broll: bool 
             clip = draw(i)   # stock had nothing on-topic (or no key): a drawn card beats a generic clip
         clips.append(clip)
     if explain:
-        clips = _explain(beats)
+        clips = _explain(beats, edit.get("script", ""))
     print(f"  b-roll ready in {time.time() - t0:.0f}s ({mode}, {look}, "
           f"{sum(1 for c in clips if c and not isinstance(c, tuple) and Path(c).name.startswith('drawn_'))}"
           f"/{len(clips)} drawn{', explain' if explain else ''})")
