@@ -50,7 +50,11 @@ SPOTS = {
     "half_left":     (1.30, W * 0.12, H * 1.15),   # half off the left edge
     "half_right":    (1.30, W * 0.88, H * 1.15),
     "tiny_top":      (0.45, W * 0.70, H * 0.42),   # small, up beside the caption
+    # under an explainer graphic (vtuber/explainer.py panel ends ~0.53 H): set by compose, never by the director
+    "under_left":    (0.66, W * 0.27, H * 1.00),
+    "under_right":   (0.66, W * 0.73, H * 1.00),
 }
+DIRECTOR_SPOTS = [k for k in SPOTS if not k.startswith("under_")]
 
 
 # ── entrances: offset (dx, dy), rotation (deg), squash (sx, sy) over u ──────

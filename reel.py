@@ -80,10 +80,11 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--no-llm", action="store_true")
     ap.add_argument("--no-broll", action="store_true")
-    ap.add_argument("--broll", choices=("stock", "styled", "mix", "none"),
+    ap.add_argument("--broll", choices=("stock", "styled", "mix", "none", "explain"),
                     help="stock = Pexels (default); styled = code-drawn scenes only; mix = Groq picks stock or drawn "
                          "per shot (whichever shows the line best), drawn wherever stock has nothing good; "
-                         "none = avatar only, no b-roll at all (same as --no-broll)")
+                         "none = avatar only, no b-roll at all (same as --no-broll); explain = an animated "
+                         "explainer graphic per line (vtuber/explainer.py), avatar under it")
     ap.add_argument("--style", choices=("papercut", "sketch", "anatomy", "auto"),
                     help="look for drawn scenes: papercut, sketch (soft hand-drawn), anatomy (isometric instrument), auto (papercut or sketch, one per reel)")
     ap.add_argument("--music", default=None,

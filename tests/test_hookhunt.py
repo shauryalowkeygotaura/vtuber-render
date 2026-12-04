@@ -46,3 +46,9 @@ def test_spelled_number_in_facts_allows_digits():
     d = {"hook": "Zero bucks?", "script": "Zero bucks? It costs $0 a minute. comment ZERO", "shape": "x"}
     assert not any("numbers not in FACTS" in p for p in check(d, "Cost: zero dollars a minute."))
     assert any("numbers not in FACTS" in p for p in check(d, "Cost: free."))
+
+
+def test_non_english_lines_are_out():
+    assert not hookhunt.is_english("Der war klasse! Heute stellen wir das neue Voice-Modell von ChatGPT vor.")
+    assert hookhunt.is_english("What happens is the Google Assistant makes the call seamlessly in the background.")
+    assert hookhunt.is_english("Okay.")   # too short to judge

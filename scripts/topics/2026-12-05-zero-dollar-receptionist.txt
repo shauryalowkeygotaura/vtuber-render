@@ -1,0 +1,3 @@
+you can build an AI voice receptionist for zero dollars a minute with free tools
+I built this voice receptionist myself. Stack: Groq Whisper listens, a Groq model decides what to say, Silero VAD waits till the caller stops talking, Groq Orpheus speaks, Pipecat glues it together in a bit of Python. Every part is free to use. Cost: zero dollars a minute. Most voice AI platforms bill per minute. It answers calls, books the appointment, switches to Hindi if the caller does.
+CTA: comment ZERO and I send the setup.

@@ -23,3 +23,6 @@ assets/sfx/memes/*
 # third-party video-style skills (scripts/install_skills.py, pinned in skills.lock.json)
 .claude/skills/
 vendor/
+
+# explainer graphics render cache (vtuber/explainer.py)
+assets/explainer/

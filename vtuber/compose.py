@@ -171,9 +171,11 @@ def _frames(edit: dict, beats: list[dict], clips: list, i0: int, i1: int, out: P
         b = beats[bi]
         u = max(0.0, t - b["start"])
         if bi not in readers:  # open this beat's clip at the right frame for this segment
-            readers[bi] = BrollReader(clips[bi])
+            src = clips[bi]   # a path, or (path, offset s) when a split line shares one graphic
+            path, off = src if isinstance(src, tuple) else (src, 0.0)
+            readers[bi] = BrollReader(path)
             if readers[bi].cap is not None:
-                readers[bi].cap.set(cv2.CAP_PROP_POS_FRAMES, int(u * FPS))
+                readers[bi].cap.set(cv2.CAP_PROP_POS_FRAMES, int((u + off) * FPS))
         rng = np.random.default_rng(seed * 1000 + bi)
 
         canvas = np.zeros((H, W, 4), np.float32)
@@ -245,6 +247,33 @@ def default_workers(free_gb: float | None = None, cpus: int | None = None) -> in
     return max(1, min(6, cpus // 3, by_mem))
 
 
+def _explain(beats: list[dict]) -> list:
+    """One explainer graphic per spoken LINE (a split long line shares its graphic), the avatar moved under
+    the panel, alternating sides so consecutive lines never look the same. Returns (clip, offset) per beat."""
+    from vtuber import explainer
+    groups: list[list[int]] = []
+    for i, b in enumerate(beats):
+        if b.get("cont") and groups:
+            groups[-1].append(i)
+        else:
+            groups.append([i])
+    lines = [" ".join(dict.fromkeys(beats[k].get("text", "") for k in g)) for g in groups]
+    specs = explainer.plan(lines)
+    clips: list = [None] * len(beats)
+    for gi, (g, sp) in enumerate(zip(groups, specs)):
+        t0, t1 = beats[g[0]]["start"], beats[g[-1]]["end"]
+        try:
+            path = explainer.render(sp, t1 - t0 + 0.25, hue=gi)
+        except RuntimeError as e:
+            print(f"  explainer failed, line {gi}: {e}", file=sys.stderr)
+            continue
+        for k in g:
+            clips[k] = (path, beats[k]["start"] - t0)
+            beats[k]["spot"] = "under_left" if gi % 2 == 0 else "under_right"
+    print(f"  explain: {len(groups)} graphics: " + ", ".join(sp["type"] for sp in specs))
+    return clips
+
+
 def render(edit: dict, out: Path, puppet: Puppet | None = None, use_broll: bool = True,
            workers: int | None = None) -> Path:
     """Fetch b-roll once, render the frames in parallel segments, then join + add audio."""
@@ -259,6 +288,9 @@ def render(edit: dict, out: Path, puppet: Puppet | None = None, use_broll: bool 
     # b-roll mode lives in the plan so `--edit` re-renders keep it: stock | styled | mix (Groq decides per shot)
     mode = edit.get("broll_mode", "stock")
     if mode == "none":   # saved by `reel.py --broll none`: an --edit re-render stays avatar-only
+        use_broll = False
+    explain = mode == "explain"   # every line gets an explainer graphic instead of b-roll (vtuber/explainer.py)
+    if explain:
         use_broll = False
     mode = mode if mode in styled.MODES else "stock"
     look = styled.choose_style(edit.get("broll_style", "auto"),
@@ -298,8 +330,11 @@ def render(edit: dict, out: Path, puppet: Puppet | None = None, use_broll: bool 
         if clip is None and use_broll and mode == "mix" and i not in drawn:   # --broll none means none
             clip = draw(i)   # stock had nothing on-topic (or no key): a drawn card beats a generic clip
         clips.append(clip)
+    if explain:
+        clips = _explain(beats)
     print(f"  b-roll ready in {time.time() - t0:.0f}s ({mode}, {look}, "
-          f"{sum(1 for c in clips if c and Path(c).name.startswith('drawn_'))}/{len(clips)} drawn)")
+          f"{sum(1 for c in clips if c and not isinstance(c, tuple) and Path(c).name.startswith('drawn_'))}"
+          f"/{len(clips)} drawn{', explain' if explain else ''})")
     n = int(round(beats[-1]["end"] * FPS))
     workers = workers or default_workers()
     seg_dir = out.parent / f".{out.stem}_segs"

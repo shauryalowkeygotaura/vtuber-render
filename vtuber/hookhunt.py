@@ -228,6 +228,18 @@ def is_real(frames: list[Path], says: str, subject: str = "") -> tuple[bool, str
     return ok, str(d.get("reason", ""))[:120], looks
 
 
+EN_COMMON = set("the a an is are was be to of and in on it that this you your we i they he she what how why "
+                "for with can will not just do does make makes my our all so if or but at from have has "
+                "about like get going call calls".split())
+
+
+def is_english(line: str) -> bool:
+    """Cheap gate before Groq: the 12-04 local hunt stitched OpenAI's GERMAN launch clip ("Der war klasse!
+    Heute stellen wir das neue Voice-Modell..."). A 5+ word line with no common English word is out."""
+    words = re.findall(r"[a-z']+", line.lower())
+    return len(words) < 5 or any(w in EN_COMMON for w in words)
+
+
 def judge_claim(lines: list[str], topic: str, speaker: str = "", subject: str = "") -> dict:
     """Pick the line that works best as the stitched setup. {'best': index, 'score': 1-10, 'claim': ...}"""
     from vtuber import groq_pool  # noqa: PLC0415
@@ -238,6 +250,7 @@ def judge_claim(lines: list[str], topic: str, speaker: str = "", subject: str = 
         "that makes sense on its own (no greeting, no 'he/it/this' that needs context, not mid-thought), which "
         "my point DIRECTLY answers or contradicts. It must be someone sincerely stating a view (interview, "
         "podcast, talk, news): song lyrics, rap, skits, parody or acting score 1. Score 1-10; unrelated = 1.\n"
+        "The line must be in ENGLISH: any other language (German, Spanish, dubbed...) scores 1.\n"
         + (f"The line must also SOUND like it is about {subject} (names it or its key words); a line "
            "that only fits in the abstract scores at most 5.\n" if subject else "")
         + 
@@ -311,7 +324,7 @@ def _check(cands: list[dict], topic: str, subj: dict, work: Path, log=print) -> 
             segs = performance.transcribe(str(stitch._audio_only(clip, HORIZON, d / "a.wav")))
         except Exception as e:  # noqa: BLE001 -- one bad clip never ends the hunt
             log(f"{tag}: skip ({str(e)[:80]})"); continue
-        lines = candidate_lines(segs)
+        lines = [ln for ln in candidate_lines(segs) if is_english(ln[2])]
         if not lines:
             log(f"{tag}: no clean 1.5-7 s sentence in the first {HORIZON:g} s"); continue
         j = judge_claim([t for _, _, t in lines], topic, f"{c.get('title', '')} (channel: {c.get('channel', '')})",

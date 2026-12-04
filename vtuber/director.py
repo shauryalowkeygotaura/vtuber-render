@@ -22,7 +22,7 @@ MAX_SHOT = 3.2   # seconds; longer beats are cut into two shots so the frame kee
 
 SYSTEM = f"""You direct a fast, funny vertical reel starring a cartoon avatar (a manhwa-style guy in a white shirt
 and black tie, with robot hands). For EACH numbered line, choose:
-- spot: one of {list(moves.SPOTS)}
+- spot: one of {moves.DIRECTOR_SPOTS}
 - enter: one of {list(moves.ENTRANCES)}  (how he appears for this shot; "none" = he's already there)
 - camera: one of {list(moves.CAMERAS)}
 - arms: one of {list(moves.ARMS)}
@@ -93,7 +93,7 @@ def direct(beats: list[dict], seed: int = 7, use_llm: bool = True) -> list[dict]
         b = {"start": s["start"], "end": s["end"], "text": s["text"]}
         b["emotion"] = g.get("emotion") if g.get("emotion") in Rig.LOOKS else \
             s.get("expression") if s.get("expression") in Rig.LOOKS else "neutral"
-        b["spot"] = g.get("spot") if g.get("spot") in moves.SPOTS else rng.choice(list(moves.SPOTS))
+        b["spot"] = g.get("spot") if g.get("spot") in moves.DIRECTOR_SPOTS else rng.choice(moves.DIRECTOR_SPOTS)
         b["enter"] = g.get("enter") if g.get("enter") in moves.ENTRANCES else rng.choice(moves.ENTRANCES[:-1])
         b["camera"] = g.get("camera") if g.get("camera") in moves.CAMERAS else rng.choice(moves.CAMERAS)
         b["arms"] = g.get("arms") if g.get("arms") in moves.ARMS else rng.choice(moves.ARMS)
@@ -116,7 +116,7 @@ def direct(beats: list[dict], seed: int = 7, use_llm: bool = True) -> list[dict]
             if b["enter"] == prev["enter"] and b["enter"] != "none":
                 b["enter"] = rng.choice([e for e in moves.ENTRANCES[:-1] if e != prev["enter"]])
             if b["spot"] == prev["spot"]:
-                b["spot"] = rng.choice([p for p in moves.SPOTS if p != prev["spot"]])
+                b["spot"] = rng.choice([p for p in moves.DIRECTOR_SPOTS if p != prev["spot"]])
         if s.get("cont"):     # second half of a long line: same background, new framing
             b["broll"] = prev.get("broll", b["broll"])
             if b["enter"] in ("drop_from_sky", "spin_in"):
