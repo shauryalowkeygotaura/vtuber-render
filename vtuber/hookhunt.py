@@ -75,7 +75,7 @@ def subject_of(topic: str) -> dict:
             "words": clean(d.get("words"))}
 
 
-def queries_for(topic: str, subj: dict | None = None) -> list[str]:
+def queries_for(topic: str, subj: dict | None = None, avoid: list[str] | None = None) -> list[str]:
     """6 YouTube searches for viral moments that LOOK like the reel's subject: a well-known demo, rant,
     interview or news moment where that subject is on screen or named. Famous people are a bonus,
     not the point (2026-12-04: CEO-first searches gave on-idea but off-look clips)."""
@@ -91,7 +91,9 @@ def queries_for(topic: str, subj: dict | None = None) -> list[str]:
         "happened for this subject (event + product or person, the way 'Steve Jobs iPhone 2007 keynote' "
         "names one): those are the clips viewers recognise. Never search for tutorials, code or icons. "
         "Short and broad, never an invented quote.\n"
-        'Reply JSON: {"queries": ["...", "...", "...", "...", "...", "..."]}'))
+        + (("Already searched, found nothing usable (go DIFFERENT and BROADER: fewer years and product "
+            "names, more viral talking moments about the subject): " + "; ".join(avoid) + "\n") if avoid else "")
+        + 'Reply JSON: {"queries": ["...", "...", "...", "...", "...", "..."]}'))
     qs = [q for q in d.get("queries", []) if isinstance(q, str) and 2 <= len(q) <= 70]
     return [re.sub(r"[^\w $'+.-]", "", q).strip() for q in qs][:6] or [subj["subject"][:60]]
 
@@ -268,17 +270,32 @@ def prefilter(cands: list[dict], topic: str, keep: int = 10, subject: str = "") 
     return [cands[i] for i in dict.fromkeys(idx)][:keep]
 
 
+ROUNDS = 3   # one round of 6 searches came back with 3 clips on CI (run 47370548585): retry broader
+
+
 def hunt(topic: str, work: Path, max_checks: int = 10, log=print) -> dict:
-    from vtuber import performance  # noqa: PLC0415
     subj = subject_of(topic)
     log(f"subject: {subj['subject']} (looks like: {', '.join(subj['visuals'])})")
-    qs = queries_for(topic, subj)
-    log(f"searching: {qs}")
-    taken = used()
-    cands = [c for c in search(qs) if c["id"] not in taken]
-    log(f"{len(cands)} unused viral clips")
-    cands = prefilter(cands, topic, keep=max_checks, subject=subj["subject"])
-    log(f"{len(cands)} look like sincere, on-topic speech: " + ", ".join(c["title"][:30] for c in cands[:5]))
+    tried_q: list[str] = []
+    seen = used()
+    for rnd in range(1, ROUNDS + 1):
+        qs = queries_for(topic, subj, avoid=tried_q)
+        tried_q += qs
+        log(f"round {rnd} searching: {qs}")
+        cands = [c for c in search(qs) if c["id"] not in seen]
+        seen |= {c["id"] for c in cands}
+        log(f"{len(cands)} unused viral clips")
+        cands = prefilter(cands, topic, keep=max_checks, subject=subj["subject"])
+        log(f"{len(cands)} look like sincere, on-topic speech: " + ", ".join(c["title"][:30] for c in cands[:5]))
+        found = _check(cands, topic, subj, work, log)
+        if found:
+            return found
+    raise RuntimeError("no clip passed (viral + unused + clean claim + real + on topic + looks related) in "
+                       f"{ROUNDS} rounds; try a sharper topic")
+
+
+def _check(cands: list[dict], topic: str, subj: dict, work: Path, log=print) -> dict | None:
+    from vtuber import performance  # noqa: PLC0415
     for c in cands:
         tag = f"  {c['id']} {c['views']:>11,} {c['title'][:50]!r}"
         d = work / c["id"]
@@ -308,8 +325,7 @@ def hunt(topic: str, work: Path, max_checks: int = 10, log=print) -> dict:
         return {**c, "clip": str(clip), "start": start, "cut": round(end - start, 2), "end": end, "says": says,
                 "claim": j.get("claim", says), "score": j["score"], "looks": looks,
                 "speaker": stitch.clean_label(str(j.get("speaker") or ""))}
-    raise RuntimeError("no clip passed (viral + unused + clean claim + real + on topic + looks related); "
-                       "try a sharper topic")
+    return None
 
 
 def main() -> int:
