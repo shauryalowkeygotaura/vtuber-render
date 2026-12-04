@@ -45,6 +45,14 @@ on:
         type: choice
         options: [auto, papercut, sketch, anatomy]
         default: auto
+      hunt:
+        description: "Hunt on CI: the reel's point. Finds a fresh viral clip that LOOKS related, writes the script (Groq), renders. Leave script empty."
+        required: false
+        default: ""
+      facts:
+        description: "With hunt: the only tools/numbers/results the script may claim"
+        required: false
+        default: ""
       stitch:
         description: "Optional hook clip played first: clip:<name>.mp4 (uploaded by hookwriter --stitch) or an https URL (YouTube/IG usually block CI)"
         required: false
@@ -81,6 +89,8 @@ jobs:
         env:
           IN_SCRIPT: ${{ inputs.script }}
           IN_FILE: ${{ inputs.script_file }}
+          IN_HUNT: ${{ inputs.hunt }}
+          IN_FACTS: ${{ inputs.facts }}
           HAS_GROQ: ${{ secrets.GROQ_API_KEY != '' || secrets.GROQ_API_KEYS != '' }}
         run: |
           set -euo pipefail
@@ -89,9 +99,16 @@ jobs:
               echo "::notice::GROQ secrets not set yet: scheduled render skipped"; echo "SKIP=true" >> "$GITHUB_ENV"; exit 0
             fi
             IN_FILE=$(ls scripts/queue/*.txt 2>/dev/null | sort | head -1 || true)
-            if [ -z "$IN_FILE" ]; then
-              echo "::notice::scripts/queue/ is empty: nothing to render"; echo "SKIP=true" >> "$GITHUB_ENV"; exit 0
+            TOPIC_FILE=$(ls scripts/topics/*.txt 2>/dev/null | sort | head -1 || true)
+            if [ -z "$IN_FILE" ] && [ -n "$TOPIC_FILE" ]; then
+              # empty queue: hunt + write on this runner. Topic file = line 1 the point, the rest FACTS.
+              IN_HUNT=$(head -1 "$TOPIC_FILE" | tr -d '\r'); IN_FACTS=$(tail -n +2 "$TOPIC_FILE" | tr -d '\r' | tr '\n' ' ')
+              echo "TOPIC_FILE=$TOPIC_FILE" >> "$GITHUB_ENV"
+            elif [ -z "$IN_FILE" ]; then
+              echo "::notice::scripts/queue/ and scripts/topics/ are empty: nothing to render"; echo "SKIP=true" >> "$GITHUB_ENV"; exit 0
             fi
+          fi
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ -n "$IN_FILE" ]; then
             IN_NAME=$(basename "$IN_FILE" .txt)
             echo "IN_NAME=$IN_NAME" >> "$GITHUB_ENV"
             echo "QUEUED=$IN_FILE" >> "$GITHUB_ENV"
@@ -116,7 +133,19 @@ jobs:
               || { echo "::error::stitch must be clip:<name>.mp4 or a plain https URL"; exit 1; }
             printf '%s' "$IN_STITCH" > work/stitch.url
           fi
-          if [ -n "$IN_SCRIPT" ]; then
+          if [ -n "$IN_HUNT" ]; then
+            # whitelist: plain text only, it becomes a CLI argument
+            # ' is fine: the text is only ever used quoted. Length checked apart: POSIX regex caps {m,n} at 255.
+            TXT_RE="^[A-Za-z0-9 ,.:;\$%&()/+?!'-]+\$"
+            [[ "$IN_HUNT" =~ $TXT_RE ]] && [ ${#IN_HUNT} -ge 8 ] && [ ${#IN_HUNT} -le 300 ] \
+              || { echo "::error::hunt: letters, digits and ,.:;\$%&()/+?!'- only, 8-300 chars"; exit 1; }
+            [ -z "$IN_FACTS" ] || { [[ "$IN_FACTS" =~ $TXT_RE ]] && [ ${#IN_FACTS} -le 1500 ]; } \
+              || { echo "::error::facts: same characters as hunt, max 1500 chars"; exit 1; }
+            printf '%s' "$IN_HUNT" > work/hunt_topic.txt
+            printf '%s' "$IN_FACTS" > work/hunt_facts.txt
+            echo "HUNT=true" >> "$GITHUB_ENV"
+            : > work/script.txt; echo "(written by the hunt step)" > work/script.txt
+          elif [ -n "$IN_SCRIPT" ]; then
             printf '%s' "$IN_SCRIPT" > work/script.txt
           elif [[ "$IN_FILE" =~ ^scripts/(queue/)?[a-z0-9-]+\.txt$ ]] && [ -f "$IN_FILE" ]; then
             cp "$IN_FILE" work/script.txt
@@ -178,6 +207,29 @@ jobs:
           path: assets/broll
           key: broll-${{ github.run_id }}
           restore-keys: broll-
+
+      # Hunt + write on this runner (Groq + yt-dlp): the clip stays in work/stitch, no upload needed.
+      - name: Hunt a hook clip + write the script
+        if: env.SKIP != 'true' && env.HUNT == 'true'
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_API_KEY_2: ${{ secrets.GROQ_API_KEY_2 }}
+          GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
+        run: |
+          set -euo pipefail
+          TOPIC=$(cat work/hunt_topic.txt); FACTS=$(cat work/hunt_facts.txt)
+          mkdir -p work/stitch
+          python -m vtuber.hookhunt "$TOPIC"
+          ok=""
+          for i in 1 2 3; do   # the writer's rule gates sometimes need a reroll
+            if python -m vtuber.hookwriter "$TOPIC" --last --facts "$FACTS" --clip-dir work/stitch; then ok=1; break; fi
+          done
+          [ -n "$ok" ] || { echo "::error::script writer failed 3 times"; exit 1; }
+          Q=$(ls -t scripts/queue/*.txt | head -1)
+          cp "$Q" work/script.txt
+          head -1 "${Q%.txt}.stitch" | tr -d '\r\n' > work/stitch.url
+          echo "HUNTED=$Q" >> "$GITHUB_ENV"
+          { echo "### Hunted hook"; echo; jq -r '"[\(.channel) \(.views) views](\(.url)): \(.says)"' output/.hunt/last.json; echo; echo '```'; cat "$Q"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Render
         if: env.SKIP != 'true'
@@ -252,8 +304,21 @@ jobs:
             --label render-review --assignee "$GITHUB_REPOSITORY_OWNER" \
             || gh issue create --title "Review reel: $IN_NAME (#${{ github.run_number }})" --body-file review.md
 
+      - name: Save hunt (used clips + script)
+        if: success() && env.HUNTED != ''
+        run: |
+          set -euo pipefail
+          mkdir -p scripts/done
+          mv "$HUNTED" "scripts/done/$(basename "$HUNTED")"
+          rm -f "${HUNTED%.txt}.stitch"
+          if [ -n "${TOPIC_FILE:-}" ]; then git rm -q "$TOPIC_FILE"; fi
+          git add scripts/done scripts/stitch-used.jsonl
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "hunt: $(basename "$HUNTED" .txt) (run ${{ github.run_number }})"
+          git pull -q --rebase && git push -q
+
       - name: Mark queued script done
-        if: success() && github.event_name == 'schedule' && env.SKIP != 'true'
+        if: success() && github.event_name == 'schedule' && env.SKIP != 'true' && env.QUEUED != ''
         run: |
           set -euo pipefail
           mkdir -p scripts/done

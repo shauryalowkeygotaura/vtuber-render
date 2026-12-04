@@ -199,6 +199,8 @@ def main() -> int:
                                                          "answers (vtuber/hookhunt.py) and stitch it")
     ap.add_argument("--last", action="store_true", help="stitch the clip the last `python -m vtuber.hookhunt` "
                                                          "run picked (after you looked at it), no new search")
+    ap.add_argument("--clip-dir", default="", help="keep the trimmed clip here instead of uploading it "
+                                                   "(CI: hunt, write and render in one job)")
     ap.add_argument("--print", action="store_true", help="show only, don't add to scripts/queue/")
     a = ap.parse_args()
     ref = a.ref
@@ -236,10 +238,16 @@ def main() -> int:
         p = queue(d)
         if stitched:   # CI can't download from YouTube/IG: ship the trimmed clip via the private repo
             name = f"{p.stem}.mp4"
-            short = stitch.trim(clip, cut, work / name, start=(found or {}).get("start", 0.0),
+            keep = Path(a.clip_dir) if a.clip_dir else work
+            keep.mkdir(parents=True, exist_ok=True)
+            short = stitch.trim(clip, cut, keep / name, start=(found or {}).get("start", 0.0),
                                 label=(found or {}).get("speaker", ""))
-            p.with_suffix(".stitch").write_text(stitch.upload(short, name) + "\n", encoding="utf-8")
-            print(f"clip -> {stitch.CLIP_REPO}/stitch/{name} ({cut:.1f}s)")
+            if a.clip_dir:   # on CI the render runs in this same job: the clip never leaves the machine
+                p.with_suffix(".stitch").write_text(f"clip:{name}\n", encoding="utf-8")
+                print(f"clip -> {short} ({cut:.1f}s)")
+            else:
+                p.with_suffix(".stitch").write_text(stitch.upload(short, name) + "\n", encoding="utf-8")
+                print(f"clip -> {stitch.CLIP_REPO}/stitch/{name} ({cut:.1f}s)")
         hookhunt.mark_used(found or {"id": a.stitch[-11:], "claim": ref}, d["hook"])   # never reuse clip or hook
         print(f"\nqueued -> {p}")
     return 0
