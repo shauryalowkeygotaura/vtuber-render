@@ -73,6 +73,8 @@ makes the viewer ask>", "twist": "<what's new vs the original>", "script": "<ful
 "slug": "<3-5 word kebab-case title>"}}"""
 
 DASH = re.compile("[‒–—―]| - ")
+TYPO = str.maketrans({"‐": "-", "‑": "-", " ": " ", " ": " ", "‘": "'", "’": "'",
+                      "“": '"', "”": '"', "…": "..."})
 NUM = re.compile(r"\d[\d,.]*|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|"
                  r"forty|fifty|hundred|thousand|million|billion|lakh|crore|percent)\b", re.I)
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+){0,7}$")
@@ -144,9 +146,9 @@ def write(topic: str, ref: str = "", facts: str = "", tries: int = 4, stitched: 
         resp = groq_pool.chat(groq_pool.SMART, messages=msgs, max_tokens=1400,
                               response_format={"type": "json_object"}, require_content=True)
         last = json.loads(resp.choices[0].message.content)
-        for k in ("hook", "script"):   # dashes are mechanical: fix them here, don't spend a retry on them
-            if isinstance(last.get(k), str):
-                last[k] = re.sub(r"\s*,\s*,", ",", DASH.sub(", ", last[k]))
+        for k in ("hook", "script"):   # typography is mechanical: fix it here, don't spend a retry on it
+            if isinstance(last.get(k), str):   # Orpheus refuses non-ASCII like U+2011 ("zero‑cost" killed run 47323217442)
+                last[k] = re.sub(r"\s*,\s*,", ",", DASH.sub(", ", last[k].translate(TYPO)))
         probs = check(last, facts)
         if (why := stale(str(last.get("hook", "")), previous)):
             probs.append("hook not fresh: " + why)
