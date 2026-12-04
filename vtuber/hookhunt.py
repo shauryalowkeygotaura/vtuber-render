@@ -185,7 +185,9 @@ def candidate_lines(segments: list[dict], horizon: float = HORIZON) -> list[tupl
                 break
             end, text = sents[j][1], " ".join(x[2] for x in sents[i:j + 1])
             if stitch.MIN_S <= end - a <= MAX_LINE and text.endswith((".", "!", "?")):
-                out.append((round(max(0.0, a - 0.1), 2), round(end + 0.15, 2), text))
+                # no tail pad: burned-in captions flip to the NEXT sentence right at `end` (Duplex clip showed
+                # "So what you're gonna hear..." for its last frames); stitch.FADE covers the audio edge
+                out.append((round(max(0.0, a - 0.1), 2), round(end, 2), text))
     return out
 
 

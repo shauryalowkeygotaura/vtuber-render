@@ -154,6 +154,10 @@ def main() -> int:
         edit["broll_style"] = a.style
     if (a.broll or a.style) and not a.edit:
         edit_path.write_text(json.dumps(edit, indent=1, ensure_ascii=False), encoding="utf-8")
+    if a.stitch and edit.get("beats"):
+        # Their clip is the hook, so the avatar must already be standing there on the first frame. The
+        # director's loud shot-0 entrance (drop_from_sky...) showed only his feet right after the cut (run 47352894388).
+        edit["beats"][0]["enter"] = "none"
     out = compose.render(edit, ROOT / "output" / f"{name}.mp4", use_broll=not a.no_broll, workers=a.workers)
     if a.stitch:   # their clip first, hard cut to the avatar's twist
         from vtuber import stitch
