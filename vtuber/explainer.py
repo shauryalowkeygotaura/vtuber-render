@@ -37,7 +37,7 @@ W, H, FPS = 1080, 1920, 30
 S = 2                                  # supersampling for clean edges
 PX, PY, PW, PH = 40, 130, 1000, 880    # the graphic's panel, frame coords (avatar stands below it)
 CACHE = ROOT / "assets" / "explainer"
-VERSION = 4
+VERSION = 5
 TYPES = ("flow", "versus", "phone", "counter", "checklist", "words", "terminal")
 
 FONT_BOLD = ROOT / "assets" / "fonts" / "ArchivoBlack-Regular.ttf"
@@ -340,7 +340,7 @@ def _words(img, d, sp: dict, t: float, dur: float) -> None:
         if p <= 0:
             continue
         sc = 2.2 - 1.2 * out_back(p, 2.2)
-        f = fit(w.upper(), FONT_BOLD, int(150 * sc), (PW - 60) * sc)
+        f = fit(w.upper(), FONT_BOLD, int(150 * sc), (PW - 180) * sc)   # room for slam overshoot + highlight pad
         cy = lh * (k + 1)
         if k == hi and p >= 1:
             tw = f.getlength(w.upper()) / S
