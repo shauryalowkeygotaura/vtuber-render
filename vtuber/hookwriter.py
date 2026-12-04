@@ -144,6 +144,9 @@ def write(topic: str, ref: str = "", facts: str = "", tries: int = 4, stitched: 
         resp = groq_pool.chat(groq_pool.SMART, messages=msgs, max_tokens=1400,
                               response_format={"type": "json_object"}, require_content=True)
         last = json.loads(resp.choices[0].message.content)
+        for k in ("hook", "script"):   # dashes are mechanical: fix them here, don't spend a retry on them
+            if isinstance(last.get(k), str):
+                last[k] = re.sub(r"\s*,\s*,", ",", DASH.sub(", ", last[k]))
         probs = check(last, facts)
         if (why := stale(str(last.get("hook", "")), previous)):
             probs.append("hook not fresh: " + why)

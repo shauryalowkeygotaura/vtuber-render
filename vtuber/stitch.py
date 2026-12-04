@@ -35,6 +35,10 @@ def fetch(url: str, dest_dir: Path, seconds: float = MAX_S + 4) -> Path:
     if not is_url(url):
         raise ValueError(f"stitch: not an https URL: {url[:80]!r}")
     dest_dir.mkdir(parents=True, exist_ok=True)
+    # yt-dlp skips a download whose output already exists, so a leftover stitch.mp4 from an
+    # earlier clip would be silently reused (2026-12-04: re-stitched the rejected AI ad). Clear it.
+    for old in dest_dir.glob("stitch.*"):
+        old.unlink()
     exe = shutil.which("yt-dlp")
     cmd = [exe] if exe else [sys.executable, "-m", "yt_dlp"]
     out = dest_dir / "stitch.%(ext)s"
