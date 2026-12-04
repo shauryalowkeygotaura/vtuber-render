@@ -37,7 +37,7 @@ W, H, FPS = 1080, 1920, 30
 S = 2                                  # supersampling for clean edges
 PX, PY, PW, PH = 40, 130, 1000, 880    # the graphic's panel, frame coords (avatar stands below it)
 CACHE = ROOT / "assets" / "explainer"
-VERSION = 2
+VERSION = 3
 TYPES = ("flow", "versus", "phone", "counter", "checklist", "words", "terminal")
 
 FONT_BOLD = ROOT / "assets" / "fonts" / "ArchivoBlack-Regular.ttf"
@@ -148,8 +148,9 @@ def _flow(img: Image.Image, d: ImageDraw.ImageDraw, sp: dict, t: float, dur: flo
     # sideways row shrank 3 labels to unreadable)
     nw = 560
     gap = 46
-    nh = min(150, (PH - 120 - (n - 1) * gap) / n)
-    top = 120 + (PH - 120 - (n * nh + (n - 1) * gap)) / 2
+    FLOOR = PH - 170   # the avatar's raised arms reach ~750 px into the panel (run 47380534448 hid "Groq Orpheus")
+    nh = min(150, (FLOOR - 120 - (n - 1) * gap) / n)
+    top = 120 + (FLOOR - 120 - (n * nh + (n - 1) * gap)) / 2
     centres = {i: (PW / 2 + (-110 if i % 2 == 0 else 110) * (n > 2), top + nh / 2 + i * (nh + gap))
                for i in range(n)}
     step = min(0.5, max(0.25, dur * 0.55 / n))
@@ -251,7 +252,7 @@ def _phone(img, d, sp: dict, t: float, dur: float) -> None:
     secs = int(t - ring)
     text_c(d, sx + sw / 2, sy + 92, f"00:{secs:02d}", font(str(FONT_MONO), 26), WHITE)
     bubbles = sp.get("bubbles", [])
-    gap = max(0.35, (dur - ring - 0.2) / max(1, len(bubbles)))
+    gap = max(0.3, (dur * 0.55 - ring) / max(1, len(bubbles)))   # whole exchange on screen by ~55% of the line
     y = sy + 150
     fb = font(str(FONT_HAND), 44)
     for k, (who_b, txt) in enumerate(bubbles):
