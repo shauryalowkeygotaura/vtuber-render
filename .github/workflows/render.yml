@@ -46,7 +46,7 @@ on:
         options: [auto, papercut, sketch, anatomy]
         default: auto
       hunt:
-        description: "Hunt on CI: the reel's point. Finds a fresh viral clip that LOOKS related, writes the script (Groq), renders. Leave script empty."
+        description: "Hunt on CI (experimental: YouTube blocks downloads from GitHub, use scripts/hunt_local.py). The reel point."
         required: false
         default: ""
       facts:
@@ -99,13 +99,10 @@ jobs:
               echo "::notice::GROQ secrets not set yet: scheduled render skipped"; echo "SKIP=true" >> "$GITHUB_ENV"; exit 0
             fi
             IN_FILE=$(ls scripts/queue/*.txt 2>/dev/null | sort | head -1 || true)
-            TOPIC_FILE=$(ls scripts/topics/*.txt 2>/dev/null | sort | head -1 || true)
-            if [ -z "$IN_FILE" ] && [ -n "$TOPIC_FILE" ]; then
-              # empty queue: hunt + write on this runner. Topic file = line 1 the point, the rest FACTS.
-              IN_HUNT=$(head -1 "$TOPIC_FILE" | tr -d '\r'); IN_FACTS=$(tail -n +2 "$TOPIC_FILE" | tr -d '\r' | tr '\n' ' ')
-              echo "TOPIC_FILE=$TOPIC_FILE" >> "$GITHUB_ENV"
-            elif [ -z "$IN_FILE" ]; then
-              echo "::notice::scripts/queue/ and scripts/topics/ are empty: nothing to render"; echo "SKIP=true" >> "$GITHUB_ENV"; exit 0
+            # scripts/topics/ is hunted on Shaurya's PC (scripts/hunt_local.py, ~08:45 IST): YouTube refuses
+            # downloads from GitHub's runners, so the cron only renders what that hunt queued.
+            if [ -z "$IN_FILE" ]; then
+              echo "::notice::scripts/queue/ is empty: nothing to render (did the local hunt run?)"; echo "SKIP=true" >> "$GITHUB_ENV"; exit 0
             fi
           fi
           if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ -n "$IN_FILE" ]; then
