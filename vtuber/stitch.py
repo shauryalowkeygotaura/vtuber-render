@@ -121,8 +121,17 @@ def _label_filter(label: str, work: Path) -> str:
             f"box=1:boxcolor=black@0.6:boxborderw=18:x=(w-text_w)/2:y=h*0.11")
 
 
+# A stitched clip keeps its WHOLE frame: sharp in the middle, a blurred zoom of itself fills the rest.
+# Cover-cropping 16:9 to 9:16 keeps only the middle third: the 12-03 Musk clip showed the empty floor
+# between two people, and the Google Duplex slide would lose its text. Works for any aspect.
+FIT = (f"split[fit_a][fit_b];"
+       f"[fit_a]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=28:2,eq=brightness=-0.12[fit_bg];"
+       f"[fit_b]scale={W}:{H}:force_original_aspect_ratio=decrease[fit_fg];"
+       f"[fit_bg][fit_fg]overlay=(W-w)/2:(H-h)/2,fps={FPS},setsar=1,format=yuv420p")
+
+
 def prepend(clip: Path, seconds: float, reel: Path, out: Path, label: str = "") -> Path:
-    """[clip 0..seconds, cover-cropped to 1080x1920] + [reel] -> out. Hard cut, no transition:
+    """[clip 0..seconds, fitted into 1080x1920 (FIT)] + [reel] -> out. Hard cut, no transition:
     the snap from their clip to your face IS the twist landing. `label` (who is speaking) sits on the
     clip so the viewer knows a real, named person said it."""
     _, has_audio = _probe(clip)
@@ -130,7 +139,7 @@ def prepend(clip: Path, seconds: float, reel: Path, out: Path, label: str = "") 
     cover = (f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
              f"fps={FPS},setsar=1,format=yuv420p")
     label = clean_label(label)
-    cover0 = cover + (_label_filter(label, out.parent) if label and FONT.exists() else "")
+    cover0 = FIT + (_label_filter(label, out.parent) if label and FONT.exists() else "")
     norm = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
     a0 = (f"[0:a]atrim=0:{seconds},asetpts=PTS-STARTPTS,{norm}[a0]" if has_audio
           else f"anullsrc=r=48000:cl=stereo,atrim=0:{seconds},{norm}[a0]")
@@ -153,8 +162,7 @@ CLIP_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}\.mp4$")
 def trim(clip: Path, seconds: float, out: Path, start: float = 0.0, label: str = "") -> Path:
     """Just the hook window, re-encoded small, already 1080x1920 with the speaker's name burned in:
     what travels to CI instead of a URL CI can't open (and CI never has to know the name)."""
-    vf = (f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS},setsar=1,format=yuv420p"
-          + (_label_filter(clean_label(label), out.parent) if clean_label(label) and FONT.exists() else ""))
+    vf = (FIT + (_label_filter(clean_label(label), out.parent) if clean_label(label) and FONT.exists() else ""))
     r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{start:.2f}", "-i", str(clip), "-t", f"{seconds:.2f}",
                         "-vf", vf, "-c:v", "libx264", "-crf", "20", "-preset", "veryfast", "-c:a", "aac", "-b:a", "160k",
                         "-movflags", "+faststart", str(out)], capture_output=True, text=True)

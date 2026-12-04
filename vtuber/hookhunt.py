@@ -11,6 +11,11 @@ with what the avatar said. So a clip only passes if ALL of these hold:
                   avatar, AI voiceover slideshow, stock-footage ad or text-only video
   5. a claim      Groq: the opening is a clear, debatable claim (score >= 7)
   6. on topic     ... that YOUR topic directly answers
+  7. looks related (2026-12-04, Shaurya: "it doesnt have to be [the same topic]... but for a
+                  speaking hook it atleast has to look related"). A first-principles Musk clip
+                  passed 1-6 but on screen was two men in a factory: nothing says phone calls.
+                  Searches now start from the reel's VISIBLE subject, and the vision check scores
+                  whether a scroller instantly links the frames + line to it (>= MIN_LOOK).
 
 Search runs locally (YouTube blocks GitHub's runners); hookwriter --hunt then
 writes the twist against that exact claim and ships the clip to CI.
@@ -35,7 +40,9 @@ USED = ROOT / "scripts" / "stitch-used.jsonl"
 MIN_VIEWS = 150_000
 MAX_DUR = 240   # only the opening is used
 MIN_SCORE = 8
+MIN_LOOK = 7      # vision: do the frames + line visibly read as the reel's subject?
 VISION = ("qwen/qwen3.8-27b",)
+LAST = ROOT / "output" / ".hunt" / "last.json"   # the clip you just eyeballed
 ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
 
@@ -52,22 +59,41 @@ def _json(tier, prompt: str, max_tokens: int = 500, content=None) -> dict:
         return {}
 
 
-def queries_for(topic: str) -> list[str]:
-    """6 YouTube searches that surface famous, recognisable moments (a known person's known claim) that
-    this topic answers. Robert's stitches work because viewers RECOGNISE the clip."""
+def subject_of(topic: str) -> dict:
+    """What the reel is visibly ABOUT, as a viewer would see it: {'subject': 'AI answering phone calls',
+    'visuals': ['phone ringing', ...], 'words': ['call', 'receptionist', ...]}. The stitch may argue a
+    different point, but it must LOOK like this subject."""
     from vtuber import groq_pool  # noqa: PLC0415
     d = _json(groq_pool.SMART, (
-        "I make short reels that STITCH a viral clip: a famous real person states a popular claim on camera, "
-        "then I answer it.\n"
-        f"My point: {topic}\n"
-        "List 6 YouTube searches (3-6 words) for well-known moments where a NAMED famous person (tech CEO, "
-        "investor, big podcaster or creator, e.g. Sam Altman, Jensen Huang, Alex Hormozi, Elon Musk, "
-        "Satya Nadella, Mark Zuckerberg) says something my point answers or contradicts. Keep each query "
-        "SHORT and broad: the name plus 2-3 key words (e.g. 'Sam Altman AI jobs'), never a full invented "
-        "quote; vary the people.\n"
+        f"My short reel's point: {topic}\n"
+        "Name the concrete thing a viewer would SEE in a clip that looks related to this reel (not the "
+        "abstract idea: e.g. 'AI answering phone calls', not 'cost efficiency'). Give 4 visuals that "
+        "would appear on screen and 6 spoken key words a related clip would say.\n"
+        'Reply JSON: {"subject": "...", "visuals": ["..."], "words": ["..."]}'))
+    clean = lambda xs: [str(x)[:40] for x in (xs or []) if isinstance(x, str)][:6]  # noqa: E731
+    return {"subject": str(d.get("subject") or topic)[:80], "visuals": clean(d.get("visuals")),
+            "words": clean(d.get("words"))}
+
+
+def queries_for(topic: str, subj: dict | None = None) -> list[str]:
+    """6 YouTube searches for viral moments that LOOK like the reel's subject: a well-known demo, rant,
+    interview or news moment where that subject is on screen or named. Famous people are a bonus,
+    not the point (2026-12-04: CEO-first searches gave on-idea but off-look clips)."""
+    from vtuber import groq_pool  # noqa: PLC0415
+    subj = subj or subject_of(topic)
+    d = _json(groq_pool.SMART, (
+        "I make short reels that STITCH a viral clip of a real person talking, then I answer it.\n"
+        f"My point: {topic}\nWhat the clip must visibly be about: {subj['subject']} "
+        f"(on screen: {', '.join(subj['visuals'])})\n"
+        "List 6 YouTube searches (3-6 words) for famous or viral real moments where that subject is ON "
+        "SCREEN or the person talks about it directly: well-known product demos and keynotes, viral rants, "
+        "news segments, interviews, podcasts. At least 3 must name a SPECIFIC iconic moment you know "
+        "happened for this subject (event + product or person, the way 'Steve Jobs iPhone 2007 keynote' "
+        "names one): those are the clips viewers recognise. Never search for tutorials, code or icons. "
+        "Short and broad, never an invented quote.\n"
         'Reply JSON: {"queries": ["...", "...", "...", "...", "...", "..."]}'))
     qs = [q for q in d.get("queries", []) if isinstance(q, str) and 2 <= len(q) <= 70]
-    return [re.sub(r"[^\w $'+.-]", "", q).strip() for q in qs][:6] or [topic[:60]]
+    return [re.sub(r"[^\w $'+.-]", "", q).strip() for q in qs][:6] or [subj["subject"][:60]]
 
 
 # YouTube results filters (yt-dlp can't read the Shorts shelf, so: short videos sorted by views)
@@ -150,6 +176,10 @@ def candidate_lines(segments: list[dict], horizon: float = HORIZON) -> list[tupl
             sents.append((a, b, t))
     out = []
     for i, (a, b, t) in enumerate(sents):
+        # Whisper segments aren't sentences: "Bot Gasker wants to know | if GPT-4O is capable..." made a
+        # cut start mid-sentence (2026-12-04). A window starts only where the previous segment ended one.
+        if i and not sents[i - 1][2].endswith((".", "!", "?")):
+            continue
         for j in (i, i + 1):
             if j >= len(sents):
                 break
@@ -170,22 +200,31 @@ def _frames(clip: Path, start: float, end: float, work: Path) -> list[Path]:
     return out
 
 
-def is_real(frames: list[Path], says: str) -> tuple[bool, str]:
+def is_real(frames: list[Path], says: str, subject: str = "") -> tuple[bool, str, int]:
+    """(real, reason, looks 1-10). `looks`: would a scroller instantly link frames + line to `subject`?"""
     content = [{"type": "text", "text": (
         "Frames from the first seconds of a short video. Its audio says: \"" + says[:300] + "\"\n"
         "Is this a REAL person filmed on a camera talking (podcast, interview, vlog, stage, news, street)? "
         "Reject: AI-generated people or scenes, AI avatars, stock-footage ads with voiceover, slideshows, "
-        "text-only or screen-recording videos, cartoons, music videos, costumed skits or parody. "
-        'Reply JSON only: {"real_person": true|false, "ai_generated": true|false, "reason": "short"}')}]
+        "text-only or screen-recording videos, cartoons, music videos, costumed skits or parody.\n"
+        + (f"Also score 1-10 how instantly someone scrolling past would connect what they SEE and HEAR here "
+           f"to: {subject}. 9-10 = it is visibly that (on screen or said outright); 5 = only the idea fits; "
+           "1-3 = generic talking heads or a different subject.\n" if subject else "")
+        + 'Reply JSON only: {"real_person": true|false, "ai_generated": true|false, "looks_related": 1-10, '
+        '"reason": "short"}')}]
     for p in frames:
         content.append({"type": "image_url",
                         "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(p.read_bytes()).decode()}})
     d = _json(VISION, "", 200, content=content)
     ok = bool(d.get("real_person")) and not bool(d.get("ai_generated", True))
-    return ok, str(d.get("reason", ""))[:120]
+    try:
+        looks = int(d.get("looks_related", 0)) if subject else 10
+    except (TypeError, ValueError):
+        looks = 0
+    return ok, str(d.get("reason", ""))[:120], looks
 
 
-def judge_claim(lines: list[str], topic: str, speaker: str = "") -> dict:
+def judge_claim(lines: list[str], topic: str, speaker: str = "", subject: str = "") -> dict:
     """Pick the line that works best as the stitched setup. {'best': index, 'score': 1-10, 'claim': ...}"""
     from vtuber import groq_pool  # noqa: PLC0415
     numbered = "\n".join(f"{i}: {t}" for i, t in enumerate(lines))
@@ -195,6 +234,9 @@ def judge_claim(lines: list[str], topic: str, speaker: str = "") -> dict:
         "that makes sense on its own (no greeting, no 'he/it/this' that needs context, not mid-thought), which "
         "my point DIRECTLY answers or contradicts. It must be someone sincerely stating a view (interview, "
         "podcast, talk, news): song lyrics, rap, skits, parody or acting score 1. Score 1-10; unrelated = 1.\n"
+        + (f"The line must also SOUND like it is about {subject} (names it or its key words); a line "
+           "that only fits in the abstract scores at most 5.\n" if subject else "")
+        + 
         "Also name who is speaking if the title/channel makes it clear (e.g. 'Jeff Bezos'), else ''.\n"
         'Reply JSON: {"best": <line number>, "score": 1-10, "claim": "the claim in <= 12 words", '
         '"speaker": "name or empty", "reason": "short"}'))
@@ -207,7 +249,7 @@ def judge_claim(lines: list[str], topic: str, speaker: str = "") -> dict:
     return d
 
 
-def prefilter(cands: list[dict], topic: str, keep: int = 10) -> list[dict]:
+def prefilter(cands: list[dict], topic: str, keep: int = 10, subject: str = "") -> list[dict]:
     """One cheap Groq call on titles, before any download: keep sincere, on-topic speech (interviews,
     podcasts, talks, news) and drop music, parody, skits and off-topic mega-hits that views alone favour."""
     from vtuber import groq_pool  # noqa: PLC0415
@@ -216,7 +258,8 @@ def prefilter(cands: list[dict], topic: str, keep: int = 10) -> list[dict]:
     numbered = "\n".join(f"{i}: {c['title'][:90]} (channel: {c['channel'][:30]})" for i, c in enumerate(cands[:40]))
     d = _json(groq_pool.SMART, (
         f"My reel's point: {topic}\nVideos:\n{numbered}\n\nWhich videos most likely show a real, well-known person "
-        "SINCERELY stating a view my point answers (interview, podcast, keynote, news)? Exclude music, rap, "
+        "SINCERELY stating a view my point answers (interview, podcast, keynote, news)"
+        + (f", in a video visibly about {subject}" if subject else "") + "? Exclude music, rap, "
         "parody, skits, compilations, reaction channels and anything off-topic. Best first, max "
         f"{keep}.\nReply JSON: {{\"keep\": [indices]}}"))
     idx = [i for i in d.get("keep", []) if isinstance(i, int) and 0 <= i < min(len(cands), 40)]
@@ -225,12 +268,14 @@ def prefilter(cands: list[dict], topic: str, keep: int = 10) -> list[dict]:
 
 def hunt(topic: str, work: Path, max_checks: int = 10, log=print) -> dict:
     from vtuber import performance  # noqa: PLC0415
-    qs = queries_for(topic)
+    subj = subject_of(topic)
+    log(f"subject: {subj['subject']} (looks like: {', '.join(subj['visuals'])})")
+    qs = queries_for(topic, subj)
     log(f"searching: {qs}")
     taken = used()
     cands = [c for c in search(qs) if c["id"] not in taken]
     log(f"{len(cands)} unused viral clips")
-    cands = prefilter(cands, topic, keep=max_checks)
+    cands = prefilter(cands, topic, keep=max_checks, subject=subj["subject"])
     log(f"{len(cands)} look like sincere, on-topic speech: " + ", ".join(c["title"][:30] for c in cands[:5]))
     for c in cands:
         tag = f"  {c['id']} {c['views']:>11,} {c['title'][:50]!r}"
@@ -247,18 +292,22 @@ def hunt(topic: str, work: Path, max_checks: int = 10, log=print) -> dict:
         lines = candidate_lines(segs)
         if not lines:
             log(f"{tag}: no clean 1.5-7 s sentence in the first {HORIZON:g} s"); continue
-        j = judge_claim([t for _, _, t in lines], topic, f"{c.get('title', '')} (channel: {c.get('channel', '')})")
+        j = judge_claim([t for _, _, t in lines], topic, f"{c.get('title', '')} (channel: {c.get('channel', '')})",
+                        subject=subj["subject"])
         if j["score"] < MIN_SCORE:
             log(f"{tag}: best claim {j['score']}/10 ({j.get('claim', '')[:60]!r})"); continue
         start, end, says = lines[j["best"]]
-        real, why = is_real(_frames(clip, start, end, d), says)
+        real, why, looks = is_real(_frames(clip, start, end, d), says, subj["subject"])
         if not real:
             log(f"{tag}: not real footage ({why})"); continue
-        log(f"{tag}: PASS {j['score']}/10 [{start:.1f}-{end:.1f}s] {says!r}")
+        if looks < MIN_LOOK:
+            log(f"{tag}: doesn't look like {subj['subject']!r} ({looks}/10: {why})"); continue
+        log(f"{tag}: PASS {j['score']}/10, looks {looks}/10 [{start:.1f}-{end:.1f}s] {says!r}")
         return {**c, "clip": str(clip), "start": start, "cut": round(end - start, 2), "end": end, "says": says,
-                "claim": j.get("claim", says), "score": j["score"],
+                "claim": j.get("claim", says), "score": j["score"], "looks": looks,
                 "speaker": stitch.clean_label(str(j.get("speaker") or ""))}
-    raise RuntimeError("no clip passed (viral + unused + clean claim + real + on topic); try a sharper topic")
+    raise RuntimeError("no clip passed (viral + unused + clean claim + real + on topic + looks related); "
+                       "try a sharper topic")
 
 
 def main() -> int:
@@ -269,6 +318,7 @@ def main() -> int:
     work = ROOT / "output" / ".hunt"
     work.mkdir(parents=True, exist_ok=True)
     c = hunt(a.topic, work)
+    LAST.write_text(json.dumps({**c, "topic": a.topic}, indent=1), encoding="utf-8")   # hookwriter --last reuses it
     print(json.dumps({k: c[k] for k in ("url", "channel", "views", "cut", "says", "claim", "score")}, indent=1))
     return 0
 

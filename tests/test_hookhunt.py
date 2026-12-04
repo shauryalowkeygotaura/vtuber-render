@@ -29,3 +29,20 @@ def test_stale_hooks_rejected():
     assert hookwriter.stale("Everyone says AI receptionists cost a fortune.", [])
     assert hookwriter.stale("AI receptionists cost a fortune? Not mine.", ["AI receptionists cost a fortune? Not this one."])
     assert hookwriter.stale("A front desk that never sleeps costs zero rupees.", ["Which agent books more calls?"]) == ""
+
+
+def test_window_never_starts_mid_sentence():
+    from vtuber.hookhunt import candidate_lines
+    segs = [{"start": 10.4, "end": 14.2, "text": "Bot Gasker wants to know"},
+            {"start": 14.2, "end": 18.2, "text": "if GPT-4O is capable of real-time translation."},
+            {"start": 18.2, "end": 21.0, "text": "Mark, you want to try this one?"}]
+    texts = [t for _, _, t in candidate_lines(segs)]
+    assert not any(t.startswith("if GPT") for t in texts)
+    assert "Mark, you want to try this one?" in texts
+
+
+def test_spelled_number_in_facts_allows_digits():
+    from vtuber.hookwriter import check
+    d = {"hook": "Zero bucks?", "script": "Zero bucks? It costs $0 a minute. comment ZERO", "shape": "x"}
+    assert not any("numbers not in FACTS" in p for p in check(d, "Cost: zero dollars a minute."))
+    assert any("numbers not in FACTS" in p for p in check(d, "Cost: free."))

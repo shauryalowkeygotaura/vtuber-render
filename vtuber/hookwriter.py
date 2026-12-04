@@ -75,16 +75,32 @@ makes the viewer ask>", "twist": "<what's new vs the original>", "script": "<ful
 DASH = re.compile("[‒–—―]| - ")
 TYPO = str.maketrans({"‐": "-", "‑": "-", " ": " ", " ": " ", "‘": "'", "’": "'",
                       "“": '"', "”": '"', "…": "..."})
-NUM = re.compile(r"\d[\d,.]*|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|"
+NUM = re.compile(r"\d[\d,.]*|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|"
                  r"forty|fifty|hundred|thousand|million|billion|lakh|crore|percent)\b", re.I)
+# "zero dollars" in FACTS must allow "$0" in the script (2026-12-04: it forced [blank] for the price)
+WORD_NUM = {"zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7",
+            "eight": "8", "nine": "9", "ten": "10", "eleven": "11", "twelve": "12", "twenty": "20", "thirty": "30",
+            "forty": "40", "fifty": "50"}
+
+
+def _nums(text: str) -> dict[str, str]:
+    """{normalised: as written}. The CTA keyword ("comment ZERO") is a word to type, not a claim."""
+    text = re.sub(r"\bcomment\s+\w+", "", text, flags=re.I)
+    out = {}
+    for n in NUM.findall(text):
+        n = n.rstrip(".,").lower()
+        out.setdefault(WORD_NUM.get(n, n), n)
+    return out
+
+
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+){0,7}$")
 
 
 def check(d: dict, facts: str = "") -> list[str]:
     """Problems with a draft, empty when it follows the rules."""
     probs = []
-    allowed = {n.rstrip(".,").lower() for n in NUM.findall(facts)}
-    made_up = sorted({n.rstrip(".,").lower() for n in NUM.findall(str(d.get("script", "")))} - allowed)
+    said, allowed = _nums(str(d.get("script", ""))), _nums(facts)
+    made_up = sorted(said[k] for k in said.keys() - allowed.keys() - {"1"})   # "one" is too common a word
     if made_up:
         probs.append(f"numbers not in FACTS (invented): {', '.join(made_up)}; use [blank]")
     hook, script = str(d.get("hook", "")).strip(), str(d.get("script", "")).strip()
@@ -181,15 +197,24 @@ def main() -> int:
                                                  "reel opens on it (writes scripts/queue/<name>.stitch for CI)")
     ap.add_argument("--hunt", action="store_true", help="find a fresh, real, viral clip whose claim this topic "
                                                          "answers (vtuber/hookhunt.py) and stitch it")
+    ap.add_argument("--last", action="store_true", help="stitch the clip the last `python -m vtuber.hookhunt` "
+                                                         "run picked (after you looked at it), no new search")
     ap.add_argument("--print", action="store_true", help="show only, don't add to scripts/queue/")
     a = ap.parse_args()
     ref = a.ref
     from vtuber import hookhunt, stitch  # noqa: PLC0415
     found = None
-    if a.hunt:
+    if a.hunt or a.last:
         work = Path("output") / ".hunt"
         work.mkdir(parents=True, exist_ok=True)
-        found = hookhunt.hunt(a.topic, work)
+        if a.last:
+            if not hookhunt.LAST.exists():
+                raise SystemExit("no saved hunt: run `python -m vtuber.hookhunt \"<topic>\"` first")
+            found = json.loads(hookhunt.LAST.read_text(encoding="utf-8"))
+            if found["id"] in hookhunt.used():
+                raise SystemExit(f"{found['id']} was already used: hunt again")
+        else:
+            found = hookhunt.hunt(a.topic, work)
         clip, cut, ref = Path(found["clip"]), found["cut"], found["says"]
         print(f"clip: {found['url']} ({found['views']:,} views, {found['channel']})")
         print(f"claim ({cut:.1f}s): {ref}")
@@ -201,6 +226,8 @@ def main() -> int:
         ref = says or ref
         print(f"clip hook ({cut:.1f}s): {says or '(no speech)'}")
     stitched = bool(a.stitch or found)
+    if found and found.get("speaker"):   # the writer should know who the viewer just heard
+        ref = f"{found['speaker']}: {ref}"
     d = write(a.topic, ref, a.facts, stitched=stitched, previous=hookhunt.used_hooks())
     if stitched and d.get("shape") != "stitch":
         d["shape"] = "stitch"
