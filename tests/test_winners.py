@@ -52,3 +52,14 @@ def test_brief_feeds_hookwriter():
     b = winners.brief(d)
     assert "Level ladder" in b and "5.2x" in b and "slow intro" in b and "FACTS" in b
     assert winners.brief(None) == ""
+
+
+def test_topic_search_hits_join_the_winners(tmp_path):
+    notes = tmp_path / "notes"; notes.mkdir()
+    _note(notes, "TopicHit1", "Nobody tells you this but voice agents now pick up in under a second flat.", "Voice")
+    state = tmp_path / "state.json"
+    state.write_text(json.dumps({"niche": {"ai voice agent": {"date": "2026-12-18", "hits": [
+        {"code": "TopicHit1", "owner": "maker.ai", "plays": 90000, "x": 6.2},
+        {"code": "NoNote99", "owner": "x", "plays": 5, "x": 3.0}]}}}), encoding="utf-8")
+    top, weak = winners.gather([], state, notes, log=lambda *_: None)
+    assert [t["code"] for t in top] == ["TopicHit1"] and top[0]["x"] == 6.2 and weak == []

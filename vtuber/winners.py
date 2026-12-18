@@ -10,6 +10,7 @@ Every hook in the playbook must appear word for word in a real transcript; anyth
 paraphrased or made up is dropped. FACTS still gate every claim hookwriter writes.
 
 Refresh (local; needs reel-brain's Instagram session):
+    cd Code/reel-brain && python reel.py search "AI voice agent" --transcribe 12   # per topic, every phrasing
     cd Code/reel-brain && python reel.py breakouts <creator> --max 120     # per creator, updates views
     cd Code/vtuber-render && python -m vtuber.winners                      # rebuilds the playbook
 
@@ -69,10 +70,23 @@ def split(views: dict[str, int]) -> tuple[float, list[tuple[str, int, float]], l
 
 def gather(creators: list[str], state: Path = STATE, notes: Path = NOTES, log=print) -> tuple[list, list]:
     try:
-        views = json.loads(state.read_text(encoding="utf-8")).get("views", {})
+        st = json.loads(state.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        views = {}
+        st = {}
+    views = st.get("views", {})
     top, weak = [], []
+    seen: set[str] = set()
+    # topic searches (`reel.py search "<topic>"`): breakouts across every phrasing of the topic
+    for topic, found in (st.get("niche") or {}).items():
+        got = 0
+        for h in (found.get("hits") or [])[:12]:
+            if h.get("code") in seen or not (n := note_for(str(h.get("code")), notes)):
+                continue
+            seen.add(h["code"])
+            top.append({"creator": h.get("owner", ""), "code": h["code"], "views": int(h.get("plays", 0)),
+                        "x": float(h.get("x", 0)), **n, "url": f"https://www.instagram.com/reel/{h['code']}/"})
+            got += 1
+        log(f"  search {topic!r} ({found.get('date')}): {len(found.get('hits') or [])} breakouts, {got} transcribed")
     for u in creators:
         mid, wins, lows = split(views.get(u, {}))
         if not mid:
@@ -81,13 +95,14 @@ def gather(creators: list[str], state: Path = STATE, notes: Path = NOTES, log=pr
         got = 0
         for bucket, rows in ((top, wins), (weak, lows[::-1])):
             for code, v, x in rows[:8]:
-                if (n := note_for(code, notes)):
+                if code not in seen and (n := note_for(code, notes)):
+                    seen.add(code)
                     bucket.append({"creator": u, "code": code, "views": v, "x": round(x, 1), **n,
                                    "url": f"https://www.instagram.com/reel/{code}/"})
                     got += 1
         log(f"  @{u}: median {mid:,.0f} views, {len(wins)} at {TOP}x+, {len(lows)} at {BOTTOM}x or less;"
             f" {got} have transcripts")
-    return sorted(top, key=lambda r: -r["x"])[:16], weak[:10]
+    return sorted(top, key=lambda r: -r["x"])[:20], weak[:10]
 
 
 PROMPT = """Short-form reels from creators in one niche (AI agents, automation, voice AI, building tools).
