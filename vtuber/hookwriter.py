@@ -68,6 +68,10 @@ Rules, from a creator who grew to a million followers:
 5. End with a comment CTA: 'comment <ONE WORD> and I'll send you <the thing>.'
 6. FACTS ONLY. Use only the tools, numbers and results in FACTS. Never invent a number, a tool,
    a cost or a result: write [blank] where a number is needed and FACTS has none.
+7. A boring topic (missed calls, paperwork, forms) does not need to be exciting, it needs to feel new.
+   Build it from four parts: a REVEAL the viewer hasn't heard, a CONTRAST with what they believe now
+   ("you think the risk is X, the bigger one is Y"), a CLOCK (what doing nothing costs per day or week),
+   and PROOF they could see on screen. All four come from FACTS; no fact, drop that part.
 Reply JSON: {{"shape": "<shape key>", "hook": "<first sentence>", "question": "<the question the hook
 makes the viewer ask>", "twist": "<what's new vs the original>", "script": "<full script, hook first>",
 "slug": "<3-5 word kebab-case title>"}}"""
