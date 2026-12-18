@@ -104,7 +104,7 @@ ALLTIME = "CAMSAhgB"         # under 4 min, by views: the classics everyone has 
 RECENT_BOOST = 3             # a this-month clip beats an all-time one with up to 3x its views
 
 
-def search(queries: list[str], per: int = 12) -> list[dict]:
+def search(queries: list[str], per: int = 12, min_views: int = MIN_VIEWS, max_dur: int = MAX_DUR) -> list[dict]:
     from urllib.parse import quote_plus  # noqa: PLC0415
     exe = shutil.which("yt-dlp")
     cmd = [exe] if exe else [sys.executable, "-m", "yt_dlp"]
@@ -124,7 +124,7 @@ def search(queries: list[str], per: int = 12) -> list[dict]:
                 print(f"    search failed ({q!r}): {r.stderr.strip()[-160:]}", file=sys.stderr)
             for e in entries:
                 vid, views, dur = e.get("id") or "", e.get("view_count") or 0, e.get("duration") or 0
-                if not ID.match(vid) or vid in seen or views < MIN_VIEWS or not 0 < dur <= MAX_DUR:
+                if not ID.match(vid) or vid in seen or views < min_views or not 0 < dur <= max_dur:
                     continue
                 seen.add(vid)
                 out.append({"id": vid, "title": e.get("title") or "", "views": int(views), "rank": views * boost,

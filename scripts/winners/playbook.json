@@ -1,0 +1,194 @@
+{
+  "patterns": [
+    {
+      "name": "Bold Claim",
+      "what": "Open with a shocking, high‑stakes statement that promises a breakthrough or massive impact",
+      "seen_in": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "name": "Specific Demo",
+      "what": "Show a concrete, niche‑specific example or workflow right away",
+      "seen_in": [
+        1,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "name": "Contrast Hook",
+      "what": "Compare two outcomes (e.g., views vs conversions) to highlight unexpected results",
+      "seen_in": [
+        5,
+        6,
+        7
+      ]
+    },
+    {
+      "name": "Personal Story",
+      "what": "Insert a brief, relatable personal anecdote that frames the lesson",
+      "seen_in": [
+        2,
+        3,
+        5
+      ]
+    },
+    {
+      "name": "Scarcity/Curiosity",
+      "what": "Pose a mysterious question or tease a hidden secret to compel the viewer to stay",
+      "seen_in": [
+        2,
+        4,
+        7
+      ]
+    }
+  ],
+  "hooks": [
+    {
+      "hook": "I think I've made something that's going to change the Roblox development scene forever, right?",
+      "shape": "Creates instant intrigue by promising a game‑changing tool for a passionate creator community",
+      "x": 141.8,
+      "views": 159000,
+      "creator": "trevsagents",
+      "url": "https://www.instagram.com/reel/Dex4FgPlcyB/"
+    },
+    {
+      "hook": "You got, you got lied to, bruh. Hottest job at AI right now pays $200,000 plus, and it's mostly like talking to Claude, bruh.",
+      "shape": "Starts with a bold, controversial statement that challenges the viewer’s assumptions and teases high earnings",
+      "x": 17.1,
+      "views": 2800000,
+      "creator": "angus.sewell",
+      "url": "https://www.instagram.com/reel/DZNyEF1Nts8/"
+    },
+    {
+      "hook": "I wish that I was good enough. Well, check out these once in a while.",
+      "shape": "Uses self‑doubt to draw empathy, then promises a proven method to level up",
+      "x": 13.2,
+      "views": 7700000,
+      "creator": "robertmckeaveney",
+      "url": "https://www.instagram.com/reel/DgOzzqyOu-H/"
+    },
+    {
+      "hook": "Vibe coders are looting Carvana. Look up what Carvana actually does.",
+      "shape": "Leverages a familiar brand to spark curiosity and immediately frames the AI solution as a hack",
+      "x": 12.2,
+      "views": 2000000,
+      "creator": "angus.sewell",
+      "url": "https://www.instagram.com/reel/Da6AHzxNtNZ/"
+    },
+    {
+      "hook": "This two second reel got me 30,000 followers and sold out a drop from my clothing brand.",
+      "shape": "Shares a concrete, hyper‑specific result that signals a replicable shortcut",
+      "x": 10.1,
+      "views": 5900000,
+      "creator": "robertmckeaveney",
+      "url": "https://www.instagram.com/reel/DeYZ_aVz-h4/"
+    },
+    {
+      "hook": "Which video do you think got us more sales? This one? Or this one?",
+      "shape": "Sets up a direct comparison that makes the viewer want the answer and reveals a hidden conversion insight",
+      "x": 9.7,
+      "views": 5700000,
+      "creator": "robertmckeaveney",
+      "url": "https://www.instagram.com/reel/De_AqYOTedK/"
+    }
+  ],
+  "avoid": [
+    "Vague brag without a clear hook (e.g., “I’m doing something cool”)",
+    "Long, unfocused rambling introductions that don’t promise a specific benefit",
+    "Overused generic hype phrases without concrete examples",
+    "Personal anecdotes that lack relevance to the niche topic"
+  ],
+  "date": "2026-12-18",
+  "creators": [
+    "angus.sewell",
+    "mike_buildsai",
+    "trevsagents",
+    "justyn.ai",
+    "robertmckeaveney"
+  ],
+  "sources": [
+    {
+      "url": "https://www.instagram.com/reel/Dex4FgPlcyB/",
+      "title": "AI Agents Automate Roblox Game Development",
+      "views": 159000,
+      "x": 141.8,
+      "creator": "trevsagents"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DZNyEF1Nts8/",
+      "title": "AI Courses & Forward Deployed Engineer Tips",
+      "views": 2800000,
+      "x": 17.1,
+      "creator": "angus.sewell"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DgOzzqyOu-H/",
+      "title": "Turn Viral Videos Into Your Own Wins",
+      "views": 7700000,
+      "x": 13.2,
+      "creator": "robertmckeaveney"
+    },
+    {
+      "url": "https://www.instagram.com/reel/Da6AHzxNtNZ/",
+      "title": "Automate Car Buying with AI Agents",
+      "views": 2000000,
+      "x": 12.2,
+      "creator": "angus.sewell"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DeYZ_aVz-h4/",
+      "title": "Pause‑to‑Buy Instagram Reel Technique",
+      "views": 5900000,
+      "x": 10.1,
+      "creator": "robertmckeaveney"
+    },
+    {
+      "url": "https://www.instagram.com/reel/De_AqYOTedK/",
+      "title": "Balance Discovery and Conversion in Your Content Funnel",
+      "views": 5700000,
+      "x": 9.7,
+      "creator": "robertmckeaveney"
+    },
+    {
+      "url": "https://www.instagram.com/reel/Da0p7NNxifz/",
+      "title": "Build a Self‑Improving Quiz Funnel with Posthog",
+      "views": 1300000,
+      "x": 7.9,
+      "creator": "angus.sewell"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DfllQ1gTBQp/",
+      "title": "Steal Viral Content, Add Your Twist",
+      "views": 4500000,
+      "x": 7.7,
+      "creator": "robertmckeaveney"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DfRRba9TFda/",
+      "title": "Head Shoulders Knees and Toes Soccer Challenge",
+      "views": 4500000,
+      "x": 7.7,
+      "creator": "robertmckeaveney"
+    },
+    {
+      "url": "https://www.instagram.com/reel/Dc1mVcZtnq5/",
+      "title": "Bypass Resume Filters with Mutual Connections",
+      "views": 972000,
+      "x": 5.9,
+      "creator": "angus.sewell"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DeSJlofNaIl/",
+      "title": "AI Sentiment Scraping to Predict Stock Drops",
+      "views": 895000,
+      "x": 5.5,
+      "creator": "angus.sewell"
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+import datetime as dt
+import json
+
+from vtuber import winners
+
+
+def _note(d, code, transcript, title="A reel"):
+    (d / f"some-slug-{code}.md").write_text(
+        f"---\nshortcode: {code}\n---\n\n# {title}\n\n## Summary\nx\n\n## Transcript\n{transcript}\n\n## On screen\ny\n",
+        encoding="utf-8")
+
+
+def test_split_is_against_the_creators_own_median():
+    views = {f"c{i}": 1000 for i in range(8)} | {"big": 5000, "flop": 400}
+    mid, top, weak = winners.split(views)
+    assert mid == 1000
+    assert [r[0] for r in top] == ["big"] and [r[0] for r in weak] == ["flop"]
+
+
+def test_too_few_reels_means_no_ranking():
+    assert winners.split({"a": 10, "b": 99999}) == (0, [], [])
+
+
+def test_note_for_reads_title_and_opening(tmp_path):
+    _note(tmp_path, "AbC_12-x", "Turns out most clinics close at lunch and nobody answers the phone then.", "Lunch gap")
+    n = winners.note_for("AbC_12-x", tmp_path)
+    assert n["title"] == "Lunch gap" and n["opening"].startswith("Turns out most clinics")
+    assert winners.note_for("../etc", tmp_path) is None and winners.note_for("missing", tmp_path) is None
+
+
+def test_only_verbatim_hooks_survive():
+    top = [{"opening": "Turns out, vibe-coded landing pages watch the user scroll. Level one.", "x": 4.0,
+            "views": 90000, "creator": "a", "url": "u"}]
+    d = {"hooks": [{"n": 1, "hook": "Turns out, vibe-coded landing pages watch the user scroll.", "shape": "s"},
+                   {"n": 1, "hook": "Landing pages now spy on every visitor you get.", "shape": "made up"},
+                   {"n": 7, "hook": "Turns out", "shape": "bad index"}]}
+    kept = winners.real_hooks(d, top)
+    assert [h["shape"] for h in kept] == ["s"]
+
+
+def test_stale_or_missing_playbook_is_ignored(tmp_path):
+    p = tmp_path / "playbook.json"
+    assert winners.load(path=p) is None
+    p.write_text(json.dumps({"date": "2026-12-01", "patterns": [{"name": "n", "what": "w"}]}), encoding="utf-8")
+    assert winners.load(dt.date(2026, 12, 18), p)
+    assert winners.load(dt.date(2027, 3, 1), p) is None
+
+
+def test_brief_feeds_hookwriter():
+    d = {"date": "2026-12-18", "patterns": [{"name": "Level ladder", "what": "Count up levels."}],
+         "hooks": [{"hook": "Turns out X.", "x": 5.2, "shape": "surprise"}], "avoid": ["slow intro"]}
+    b = winners.brief(d)
+    assert "Level ladder" in b and "5.2x" in b and "slow intro" in b and "FACTS" in b
+    assert winners.brief(None) == ""

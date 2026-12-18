@@ -159,6 +159,9 @@ def write(topic: str, ref: str = "", facts: str = "", tries: int = 4, stitched: 
     if previous:
         user += "\nHooks already used (yours must be different in wording AND structure):\n- " + "\n- ".join(previous)
     user += "\nNever open with stock phrases like: " + ", ".join(STALE_OPENERS) + "."
+    from vtuber import winners  # noqa: PLC0415
+    if (playbook := winners.brief(winners.load())):   # what top shorts on our topics do this month
+        user += "\n\n" + playbook
     msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
     last: dict = {}
     probs: list[str] = []
