@@ -18,6 +18,7 @@ Pinned in `skills.lock.json`; vendored code lives in `vendor/skill-repos/`. Both
 | Paper collage / scrapbook (HyperFrames) | `hyperframes-tactile-collage`, `paper-collage`, `vox-collage`, `gbro-collage-info`, `pasteup` |
 | Soft hand-drawn / sketch | `hand-drawn-cartoon`, `claude-animation`, `javascript-animation`, `line-art-animation`, `explainer-studio`, `whiteboard-video` |
 | Many styles in one | `anidoodle`, `kalem`, `papertrail-make` |
-| Explainer object / diagram | `anatomy`, `archscribe`, `lanshu-animated-architecture-diagram`, `system-diagram-animation` |
-| Named looks | `kurzgesagt`, `stick-figure`, `low-poly`, `minecraft`, `dan-koe`, `zach-d-films`, `map-route` |
+| Explainer object / diagram | `visualize` (how-it-works models, record the screen), `anatomy`, `archscribe`, `lanshu-animated-architecture-diagram`, `system-diagram-animation` |
+| Named looks | `pixelcore` (pixel art / 16-bit), `kurzgesagt`, `stick-figure`, `low-poly`, `minecraft`, `dan-koe`, `zach-d-films`, `map-route` |
+| Real product on screen (proof shot) | `product-demo` (global skill; npm, run with Node 24). Ready-made: `Vault/Deliverables/clinic-demo-booking-video-2026-12-18.mp4` |
 | Type / data | `kinetic-typography`, `data-story-charts`, `anim-graph` |
