@@ -174,7 +174,7 @@ const SCENES = {
       c.beginPath(); top.forEach((p, j) => j ? c.lineTo(...p) : c.moveTo(...p)); bot.reverse().forEach((p) => c.lineTo(...p)); c.closePath(); c.fillStyle = i % 2 ? "#3A414B" : "#2A3038"; c.fill(); c.save(); c.clip(); c.strokeStyle = "rgba(210,220,230,.16)"; c.lineWidth = 3; for (let x = -100; x < 2000; x += 22) { c.beginPath(); c.moveTo(x, y - 90); c.lineTo(x + (i % 2 ? 70 : -70), y + 130); c.stroke(); } c.restore(); }
     c.restore();
     if (q > 0.02) { c.globalAlpha = q * 0.75; c.strokeStyle = "#FFB020"; for (let i = 0; i < 4; i++) { c.lineWidth = 12 - i * 2; c.beginPath(); c.arc(1060, 500, (t - hit) * 1500 + i * 70, 0, TAU); c.stroke(); } c.globalAlpha = 1; }
-    const u = out(t, hit + 0.5, 0.4); c.globalAlpha = u; c.fillStyle = "rgba(12,10,14,.82)"; c.fillRect(100, 860, 1010, 150); st.drawText("carbon fibre layers coming apart", 135, 957, { size: 58, weight: 800, color: "#FFD27A" }); c.globalAlpha = 1;
+    const u = out(t, hit + 0.5, 0.4); c.globalAlpha = u; c.fillStyle = "rgba(12,10,14,.82)"; c.fillRect(100, 60, 1110, 130); st.drawText("carbon fibre layers coming apart", 135, 146, { size: 58, weight: 800, color: "#FFD27A" }); c.globalAlpha = 1;
   } },
   // 16:9 depth chart for the Titan film. Depths: the brief's own sourced figures.
   depth: { dur: 8, bg: "#06243a", draw(st, c, t) {
