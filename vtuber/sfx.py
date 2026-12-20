@@ -11,8 +11,10 @@ slop" Shaurya rejected. Only beats that already carry a big move get one.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -46,6 +48,42 @@ def _get(url: str, timeout: int = 60) -> bytes:  # Openverse search can take 20 
         return r.read()
 
 
+def _earshot() -> Path | None:
+    """The earshot CLI (github.com/Leonxlnx/earshot, MIT), kept in its own venv. None on CI."""
+    home = os.environ.get("LOCALAPPDATA")
+    exe = Path(home) / "earshot" / ".venv" / "Scripts" / "earshot.exe" if home else None
+    return exe if exe and exe.is_file() else None
+
+
+def generate(query: str, max_ms: int) -> Path | None:
+    """Fallback when no recording fits: earshot renders the sound offline, so a cue is not
+    silently dropped. Takes it calls unclean, or longer than the cue allows, are refused."""
+    query = _safe_query(query)
+    exe = _earshot()
+    if not exe:
+        return None
+    CACHE.mkdir(parents=True, exist_ok=True)
+    dest = CACHE / f"{query.replace(' ', '-')}.wav"
+    # rendered in the system temp folder: OneDrive locks a fresh file here, and the move failed (2026-12-20)
+    work = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+    tmp = Path(work.name) / dest.name
+    try:
+        r = subprocess.run([str(exe), "make", query, "-o", str(tmp)], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=180, env={**os.environ, "PYTHONUTF8": "1"})
+        head = (r.stdout.splitlines() or [""])[0]
+        m = re.search(r"\(([\d.]+) s,.*, clean\)", head)
+        if r.returncode or not m or float(m.group(1)) * 1000 > max_ms or "makes no" in r.stdout:
+            print(f"  earshot has no good {query!r}: {(head or r.stderr.strip())[:100]}")
+            return None
+        dest.write_bytes(tmp.read_bytes())
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"  earshot failed for {query!r}: {exc}")
+        return None
+    finally:
+        work.cleanup()
+    return dest
+
+
 def fetch(query: str, max_ms: int) -> Path | None:
     """Best short CC0/CC-BY clip for `query`, cached. None if nothing fits."""
     query = _safe_query(query)
@@ -59,11 +97,11 @@ def fetch(query: str, max_ms: int) -> Path | None:
         data = json.loads(_get(url))
     except (urllib.error.URLError, json.JSONDecodeError, RuntimeError, TimeoutError) as exc:
         print(f"  sfx search failed for {query!r}: {exc}")
-        return None
+        return generate(query, max_ms)
     fits = [r for r in data.get("results", [])
             if r.get("license") in ALLOWED_LICENSES and r.get("url") and 80 <= (r.get("duration") or 0) <= max_ms]
     if not fits:
-        return None
+        return generate(query, max_ms)
     best = min(fits, key=lambda r: r["duration"])
     ext = (best.get("filetype") or Path(urllib.parse.urlparse(best["url"]).path).suffix.lstrip(".") or "mp3")[:4]
     dest = CACHE / f"{slug}.{ext}"
@@ -71,7 +109,7 @@ def fetch(query: str, max_ms: int) -> Path | None:
         dest.write_bytes(_get(best["url"], timeout=40))
     except (urllib.error.URLError, RuntimeError, TimeoutError) as exc:
         print(f"  sfx download failed for {query!r}: {exc}")
-        return None
+        return generate(query, max_ms)
     credits_path = CACHE / "credits.json"
     try:
         credits = json.loads(credits_path.read_text(encoding="utf-8"))

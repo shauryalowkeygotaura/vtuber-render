@@ -21,4 +21,12 @@ Pinned in `skills.lock.json`; vendored code lives in `vendor/skill-repos/`. Both
 | Explainer object / diagram | `visualize` (how-it-works models, record the screen), `anatomy`, `archscribe`, `lanshu-animated-architecture-diagram`, `system-diagram-animation` |
 | Named looks | `pixelcore` (pixel art / 16-bit), `kurzgesagt`, `stick-figure`, `low-poly`, `minecraft`, `dan-koe`, `zach-d-films`, `map-route` |
 | Real product on screen (proof shot) | `product-demo` (global skill; npm, run with Node 24). Ready-made: `Vault/Deliverables/clinic-demo-booking-video-2026-12-18.mp4` |
-| Type / data | `kinetic-typography`, `data-story-charts`, `anim-graph` |
+| Type / data | `kinetic-typography`, `data-story-charts`, `anim-graph`, `animated-chart`, `milestone-reveal` |
+| **Long form, 16:9 YouTube** | `channel-style-explainer` (132 channel looks; run `npm install` once in its vendor folder), `longform-paper-explainer` (6-8 min from a paper or article, Chinese instructions), `explainer-video` (script to storyboard to narration) |
+| Launch film / opener | `launch-video`, `apple-launch-film`, `title-sequence-3d`, `repo-launch-video` |
+| Copy a look you like | `reference-to-motion`, then `reel-export` for a clean 1080x1920 upload |
+
+`channel-style-explainer` pushes Renoise AI and OpenSpeaker (paid, referral links): skip both, use the code path and our voice.
+
+## Sounds
+`vtuber/sfx.py` takes a real CC0/CC BY recording from Openverse; if none fits, earshot renders one (local only, `%LOCALAPPDATA%/earshot`, not on CI).

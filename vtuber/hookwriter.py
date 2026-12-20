@@ -126,9 +126,20 @@ def check(d: dict, facts: str = "") -> list[str]:
     return probs
 
 
+def claims(script: str) -> str:
+    """The script without its questions and its comment CTA. Neither is a claim, but the model kept
+    flagging them although told not to, and good drafts died on it (5 of 7 test drafts, 2026-12-20)."""
+    parts = re.split(r"(?<=[.!?])\s+", script.strip())
+    return " ".join(s for s in parts if not s.rstrip("\"'").endswith("?")
+                    and not re.search(r"\bcomment\s+[\"']?\w+[\"']?,?\s+(?:and|below|to)\b", s, re.I))
+
+
 def invented(script: str, facts: str) -> list[str]:
     """Claims about the builder (events, clients, tools, results) that FACTS doesn't support.
     The number check misses these: the 2026-12-03 draft made up 'a call from a clinic in Delhi'."""
+    script = claims(script)
+    if not script:
+        return []
     from vtuber import groq_pool  # noqa: PLC0415
     r = groq_pool.chat(groq_pool.SMART, max_tokens=400, response_format={"type": "json_object"},
                        require_content=True, messages=[{"role": "user", "content": (
@@ -166,8 +177,14 @@ def write(topic: str, ref: str = "", facts: str = "", tries: int = 4, stitched: 
     last: dict = {}
     probs: list[str] = []
     for _ in range(tries):
-        resp = groq_pool.chat(groq_pool.SMART, messages=msgs, max_tokens=1400,
-                              response_format={"type": "json_object"}, require_content=True)
+        try:
+            resp = groq_pool.chat(groq_pool.SMART, messages=msgs, max_tokens=1400,
+                                  response_format={"type": "json_object"}, require_content=True)
+        except Exception as exc:  # noqa: BLE001
+            if "json_validate_failed" not in str(exc):
+                raise
+            probs = probs or ["the model's reply was not valid JSON"]   # Groq refused its own output: ask again
+            continue
         last = json.loads(resp.choices[0].message.content)
         for k in ("hook", "script"):   # typography is mechanical: fix it here, don't spend a retry on it
             if isinstance(last.get(k), str):   # Orpheus refuses non-ASCII like U+2011 ("zero‑cost" killed run 47323217442)

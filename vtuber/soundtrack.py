@@ -86,6 +86,8 @@ SFX = {
     "drill": ("power drill", 1500, -19, 0.1),
     "rocket": ("rocket launch", 2000, -17, 0.1),
     "ratchet": ("ratchet", 1200, -18, 0.1),
+    "tick": ("counter tick", 400, -18, 0.0),      # a number counts up
+    "click": ("mouse click", 500, -17, 0.0),      # a cursor presses a button
     # meaning sounds (land on the word that earns them)
     "party_popper": ("party popper", 1500, -13, 0.0),
     "cash": ("cash register", 1500, -13, 0.0),

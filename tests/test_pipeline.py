@@ -183,3 +183,68 @@ def test_memes_spaced_and_quieter():
     times = [t for b in out for n, t in b["cues"] if n in memes]
     assert times and all(b - a >= st.MEME_GAP for a, b in zip(times, times[1:]))
     assert st.MEME_DB < 0
+
+
+def test_sfx_falls_back_to_earshot(monkeypatch, tmp_path):
+    """No recording found: a clean, short take is cached; a long or unclean one is refused."""
+    import subprocess
+    from pathlib import Path
+
+    from vtuber import sfx
+    monkeypatch.setattr(sfx, "CACHE", tmp_path)
+    monkeypatch.setattr(sfx, "_earshot", lambda: Path("earshot"))
+    monkeypatch.setattr(sfx, "_get", lambda *a, **k: b'{"results": []}')
+    said = {"line": "x.wav: tick/key (0.07 s, peak at 0.00 s, -20 LUFS, clean) [counter tick]"}
+
+    def fake(cmd, **k):
+        Path(cmd[-1]).write_bytes(b"RIFF")
+        return subprocess.CompletedProcess(cmd, 0, said["line"] + "\n", "")
+
+    monkeypatch.setattr(sfx.subprocess, "run", fake)
+    assert sfx.fetch("counter tick", 400) == tmp_path / "counter-tick.wav"
+    said["line"] = "x.wav: whoosh (2.00 s, peak at 0.10 s, -20 LUFS, clean) [whoosh]"
+    assert sfx.fetch("soft whoosh", 1200) is None
+    said["line"] = "x.wav: whoosh (0.50 s, peak at 0.10 s, -20 LUFS, not clean) [whoosh]"
+    assert sfx.fetch("swoosh", 900) is None
+    assert [p.name for p in tmp_path.iterdir()] == ["counter-tick.wav"]
+
+
+def test_lock_entries_are_safe():
+    import importlib.util
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location("install_skills", root / "scripts" / "install_skills.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    lock = json.loads((root / "skills.lock.json").read_text(encoding="utf-8"))
+    for e in lock["repos"]:
+        assert mod.REPO_RE.match(e["repo"]) and mod.SHA_RE.match(e["sha"])
+        assert all(mod.SKIP_RE.match(x) for x in e.get("skip", []))
+    for bad in ("../x", "/etc", "*", "a b", "!docs", ""):
+        assert not mod.SKIP_RE.match(bad)
+
+
+def test_fact_check_skips_questions_and_cta_but_keeps_claims():
+    from vtuber.hookwriter import claims
+    s = ('Will the AI book it? I built it with Groq. People comment on clinics in Delhi I signed. '
+         'Comment "BOOK" and I\'ll send you the prompt.')
+    assert claims(s) == "I built it with Groq. People comment on clinics in Delhi I signed."
+    assert claims("Is it free? Comment AI and I'll send it.") == ""
+
+
+def test_writer_asks_again_when_groq_rejects_its_own_json(monkeypatch):
+    import pytest
+
+    from vtuber import groq_pool, hookwriter
+    calls = []
+
+    def chat(*a, **k):
+        calls.append(1)
+        raise RuntimeError("Error code: 400 json_validate_failed" if len(calls) < 3 else "401 bad key")
+
+    monkeypatch.setattr(groq_pool, "chat", chat)
+    with pytest.raises(RuntimeError, match="401"):   # other errors still stop at once
+        hookwriter.write("topic", "", "facts")
+    assert len(calls) == 3

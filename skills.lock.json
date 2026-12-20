@@ -36,6 +36,10 @@
     {"repo": "lazypay/Archscribe", "sha": "46ea42cfc6c557ab238867c390bb18320fd36769", "style": "hand-drawn animated architecture diagrams"},
     {"repo": "cclank/lanshu-animated-architecture-diagram", "sha": "c17f5b4e5de99d3603b364530ad04d930d038d24", "style": "hand-drawn animated architecture diagrams"},
     {"repo": "xikhar/pixelcore", "sha": "d6ed15e496217985402e6ef0f6c37bb6d35d7b42", "style": "lit pixel-art scenes, loops and characters on a zero-dependency WebGL2 engine (MIT)"},
-    {"repo": "Aaryan1524/Visualize", "sha": "b4811cfd3c1b7ebb3907979a22be6879c86052d2", "style": "interactive how-it-works explainers to screen-record (MIT; needs Node 24: npx -y -p node@24)"}
+    {"repo": "Aaryan1524/Visualize", "sha": "b4811cfd3c1b7ebb3907979a22be6879c86052d2", "style": "interactive how-it-works explainers to screen-record (MIT; needs Node 24: npx -y -p node@24)"},
+    {"repo": "doorlessai/explainer-video", "sha": "54a75ec737d3f184998b5efeff1e823d6253c048", "skip": ["docs"], "rename": {"explainer-video": "channel-style-explainer"}, "style": "132 YouTube-channel styles (Vox, Fern, 3Blue1Brown, Johnny Harris...), 16:9 and 9:16, Three.js + canvas"},
+    {"repo": "iart-ai/explainer-video-skills", "sha": "9daaea4699611882d85b250ac75a9ae28ffc399e", "style": "narrated explainers, diagrams, isometric, whiteboard, repo launch, year-in-review"},
+    {"repo": "charlie947/motion-graphics-skills", "sha": "229022ebca76972e119e36ada23a1648d51665ab", "style": "launch films, charts, milestones, 3D titles, reel export"},
+    {"repo": "ningcodes/paper-explainer-skill", "sha": "358db650fa4fc4e1de2bddefeea86c14f8658b88", "rename": {"paper-explainer": "longform-paper-explainer"}, "style": "6-8 minute 16:9 explainers from a paper or article (skill text is Chinese)"}
   ]
 }
