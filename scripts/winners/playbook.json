@@ -2,109 +2,103 @@
   "patterns": [
     {
       "name": "Bold Claim",
-      "what": "Open with a shocking, high‑stakes statement that promises a breakthrough or massive impact",
+      "what": "Start with a surprising or extreme statement that challenges expectations",
       "seen_in": [
         1,
         2,
-        3,
-        4
-      ]
-    },
-    {
-      "name": "Specific Demo",
-      "what": "Show a concrete, niche‑specific example or workflow right away",
-      "seen_in": [
-        1,
-        4,
         5,
         6
       ]
     },
     {
-      "name": "Contrast Hook",
-      "what": "Compare two outcomes (e.g., views vs conversions) to highlight unexpected results",
-      "seen_in": [
-        5,
-        6,
-        7
-      ]
-    },
-    {
-      "name": "Personal Story",
-      "what": "Insert a brief, relatable personal anecdote that frames the lesson",
+      "name": "Specific Problem",
+      "what": "Identify a niche pain point right away and promise a solution",
       "seen_in": [
         2,
         3,
-        5
+        4,
+        7
       ]
     },
     {
-      "name": "Scarcity/Curiosity",
-      "what": "Pose a mysterious question or tease a hidden secret to compel the viewer to stay",
+      "name": "Personal Anecdote",
+      "what": "Share a brief, relatable personal moment that frames the topic",
+      "seen_in": [
+        5,
+        8,
+        9,
+        10
+      ]
+    },
+    {
+      "name": "Contrast Hook",
+      "what": "Contrast the creator’s approach with a common misconception or status‑quo",
+      "seen_in": [
+        1,
+        3,
+        6,
+        11
+      ]
+    },
+    {
+      "name": "High‑Energy Question",
+      "what": "Pose an attention‑grabbing question that the audience wants answered",
       "seen_in": [
         2,
         4,
-        7
+        7,
+        10
       ]
     }
   ],
   "hooks": [
     {
+      "hook": "When bro says he doesn’t wanna buy a Claude max plan and mass produce ai slop Roblox games",
+      "shape": "Creates intrigue by flipping a typical sales pitch on its head, making viewers wonder what the ‘bro’ will do next",
+      "x": 465.5,
+      "views": 1200000,
+      "creator": "mike_buildsai",
+      "url": "https://www.instagram.com/reel/DgjhYX4xmcM/"
+    },
+    {
       "hook": "I think I've made something that's going to change the Roblox development scene forever, right?",
-      "shape": "Creates instant intrigue by promising a game‑changing tool for a passionate creator community",
+      "shape": "Sets massive expectation instantly, compelling scroll‑stoppers who want to see the promised breakthrough",
       "x": 141.8,
       "views": 159000,
       "creator": "trevsagents",
       "url": "https://www.instagram.com/reel/Dex4FgPlcyB/"
     },
     {
-      "hook": "You got, you got lied to, bruh. Hottest job at AI right now pays $200,000 plus, and it's mostly like talking to Claude, bruh.",
-      "shape": "Starts with a bold, controversial statement that challenges the viewer’s assumptions and teases high earnings",
-      "x": 17.1,
-      "views": 2800000,
-      "creator": "angus.sewell",
-      "url": "https://www.instagram.com/reel/DZNyEF1Nts8/"
+      "hook": "Bros warming up to make a Roblox game with Claude",
+      "shape": "Uses casual, peer‑like language that feels inclusive and promises a behind‑the‑scenes look",
+      "x": 29.7,
+      "views": 76500,
+      "creator": "mike_buildsai",
+      "url": "https://www.instagram.com/reel/DgRAk-MRoFL/"
     },
     {
-      "hook": "I wish that I was good enough. Well, check out these once in a while.",
-      "shape": "Uses self‑doubt to draw empathy, then promises a proven method to level up",
+      "hook": "Make Roblox Games with Claude",
+      "shape": "Directly states the value proposition in the first few words, eliminating any ambiguity",
+      "x": 27.9,
+      "views": 71900,
+      "creator": "mike_buildsai",
+      "url": "https://www.instagram.com/reel/DgD-qssRDWM/"
+    },
+    {
+      "hook": "I wish that I was good enough. Well, check out these once in a while. I posted that video and it got 10 million views. But then this happened.",
+      "shape": "Shows vulnerability then flips to a massive success, creating an emotional hook that pulls viewers in",
       "x": 13.2,
       "views": 7700000,
       "creator": "robertmckeaveney",
       "url": "https://www.instagram.com/reel/DgOzzqyOu-H/"
-    },
-    {
-      "hook": "Vibe coders are looting Carvana. Look up what Carvana actually does.",
-      "shape": "Leverages a familiar brand to spark curiosity and immediately frames the AI solution as a hack",
-      "x": 12.2,
-      "views": 2000000,
-      "creator": "angus.sewell",
-      "url": "https://www.instagram.com/reel/Da6AHzxNtNZ/"
-    },
-    {
-      "hook": "This two second reel got me 30,000 followers and sold out a drop from my clothing brand.",
-      "shape": "Shares a concrete, hyper‑specific result that signals a replicable shortcut",
-      "x": 10.1,
-      "views": 5900000,
-      "creator": "robertmckeaveney",
-      "url": "https://www.instagram.com/reel/DeYZ_aVz-h4/"
-    },
-    {
-      "hook": "Which video do you think got us more sales? This one? Or this one?",
-      "shape": "Sets up a direct comparison that makes the viewer want the answer and reveals a hidden conversion insight",
-      "x": 9.7,
-      "views": 5700000,
-      "creator": "robertmckeaveney",
-      "url": "https://www.instagram.com/reel/De_AqYOTedK/"
     }
   ],
   "avoid": [
-    "Vague brag without a clear hook (e.g., “I’m doing something cool”)",
-    "Long, unfocused rambling introductions that don’t promise a specific benefit",
-    "Overused generic hype phrases without concrete examples",
-    "Personal anecdotes that lack relevance to the niche topic"
+    "Vague filler without a clear hook",
+    "Overly long intros that delay the main promise",
+    "Generic statements that don’t target a specific problem"
   ],
-  "date": "2026-12-18",
+  "date": "2026-12-20",
   "creators": [
     "angus.sewell",
     "mike_buildsai",
@@ -114,11 +108,32 @@
   ],
   "sources": [
     {
+      "url": "https://www.instagram.com/reel/DgjhYX4xmcM/",
+      "title": "Facepalm Over Claude Plan",
+      "views": 1200000,
+      "x": 465.5,
+      "creator": "mike_buildsai"
+    },
+    {
       "url": "https://www.instagram.com/reel/Dex4FgPlcyB/",
       "title": "AI Agents Automate Roblox Game Development",
       "views": 159000,
       "x": 141.8,
       "creator": "trevsagents"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DgRAk-MRoFL/",
+      "title": "Moving Out to Code Roblox with Claude",
+      "views": 76500,
+      "x": 29.7,
+      "creator": "mike_buildsai"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DgD-qssRDWM/",
+      "title": "Make Roblox Games with Claude",
+      "views": 71900,
+      "x": 27.9,
+      "creator": "mike_buildsai"
     },
     {
       "url": "https://www.instagram.com/reel/DZNyEF1Nts8/",
@@ -135,6 +150,13 @@
       "creator": "robertmckeaveney"
     },
     {
+      "url": "https://www.instagram.com/reel/DeNGH-Sv15g/",
+      "title": "Scale Your Business with Circle AI Prompt",
+      "views": 281000,
+      "x": 12.3,
+      "creator": "justyn.ai"
+    },
+    {
       "url": "https://www.instagram.com/reel/Da6AHzxNtNZ/",
       "title": "Automate Car Buying with AI Agents",
       "views": 2000000,
@@ -147,6 +169,13 @@
       "views": 5900000,
       "x": 10.1,
       "creator": "robertmckeaveney"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DeZ4D0Pvoxl/",
+      "title": "AI-Powered One‑Sentence Video Editing",
+      "views": 228000,
+      "x": 10.0,
+      "creator": "justyn.ai"
     },
     {
       "url": "https://www.instagram.com/reel/De_AqYOTedK/",
@@ -177,6 +206,13 @@
       "creator": "robertmckeaveney"
     },
     {
+      "url": "https://www.instagram.com/reel/DffSJh6snkj/",
+      "title": "Get Justin AI Reel Editing Kit",
+      "views": 141000,
+      "x": 6.2,
+      "creator": "justyn.ai"
+    },
+    {
       "url": "https://www.instagram.com/reel/Dc1mVcZtnq5/",
       "title": "Bypass Resume Filters with Mutual Connections",
       "views": 972000,
@@ -188,6 +224,13 @@
       "title": "AI Sentiment Scraping to Predict Stock Drops",
       "views": 895000,
       "x": 5.5,
+      "creator": "angus.sewell"
+    },
+    {
+      "url": "https://www.instagram.com/reel/Dgx1wTLyu5n/",
+      "title": "AI‑Powered NSF SBIR Grant Hunt",
+      "views": 810000,
+      "x": 4.9,
       "creator": "angus.sewell"
     }
   ]

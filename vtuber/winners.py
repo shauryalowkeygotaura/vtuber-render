@@ -44,6 +44,13 @@ def _norm(t: str) -> str:
     return re.sub(r"[^a-z0-9 ]+", "", re.sub(r"\s+", " ", t.lower())).strip()
 
 
+def on_screen(note: str) -> str:
+    """The first line of text quoted in a note's "On screen" section, "" when there is none."""
+    part = re.search(r"^## On screen\s*\n(.*?)(?=^## |\Z)", note, re.M | re.S)
+    quoted = re.findall(r'["\u201c]([^"\u201c\u201d\n]{12,200})["\u201d]', part.group(1)) if part else []
+    return next((q.strip() for q in quoted if len(q.split()) >= 4), "")
+
+
 def note_for(code: str, notes: Path = NOTES) -> dict | None:
     """Title and transcript opening of a reel note, matched by its shortcode."""
     hits = list(notes.glob(f"*-{code}.md")) if code and re.fullmatch(r"[A-Za-z0-9_-]+", code) else []
@@ -53,7 +60,9 @@ def note_for(code: str, notes: Path = NOTES) -> dict | None:
     title = re.search(r"^# (.+)$", text, re.M)
     tr = re.search(r"^## Transcript\s*\n(.*?)(?=^## |\Z)", text, re.M | re.S)
     words = (tr.group(1).split() if tr else [])
-    if len(words) < 8:
+    if len(words) < 8:   # a silent meme: its hook is the text on the screen, not the stray lyrics
+        words = on_screen(text).split()
+    if len(words) < 4:
         return None
     return {"title": title.group(1).strip() if title else "", "opening": " ".join(words[:OPENING_WORDS])}
 
@@ -102,7 +111,10 @@ def gather(creators: list[str], state: Path = STATE, notes: Path = NOTES, log=pr
                     got += 1
         log(f"  @{u}: median {mid:,.0f} views, {len(wins)} at {TOP}x+, {len(lows)} at {BOTTOM}x or less;"
             f" {got} have transcripts")
-    return sorted(top, key=lambda r: -r["x"])[:20], weak[:10]
+    best: dict[str, dict] = {}   # the same line posted twice is one lesson: keep its best run
+    for r in sorted(top, key=lambda r: -r["x"]):
+        best.setdefault(_norm(r["opening"]), r)
+    return list(best.values())[:20], weak[:10]
 
 
 PROMPT = """Short-form reels from creators in one niche (AI agents, automation, voice AI, building tools).

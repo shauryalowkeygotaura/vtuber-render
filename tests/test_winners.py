@@ -63,3 +63,12 @@ def test_topic_search_hits_join_the_winners(tmp_path):
         {"code": "NoNote99", "owner": "x", "plays": 5, "x": 3.0}]}}}), encoding="utf-8")
     top, weak = winners.gather([], state, notes, log=lambda *_: None)
     assert [t["code"] for t in top] == ["TopicHit1"] and top[0]["x"] == 6.2 and weak == []
+
+
+def test_silent_reel_uses_the_text_on_screen(tmp_path):
+    note = ('# Facepalm\n\n## Transcript\nOutro Music\n\n## On screen\n**Frame 1** a "facepalm" pose\n'
+            '*   **Text:** "When bro says he won\u2019t buy a Claude plan"\n\n#research\n')
+    (tmp_path / "x-Silent01.md").write_text(note, encoding="utf-8")
+    assert winners.note_for("Silent01", tmp_path)["opening"] == "When bro says he won\u2019t buy a Claude plan"
+    (tmp_path / "x-Nothing1.md").write_text("# T\n\n## Transcript\nla la\n\n## On screen\nA desk.\n", encoding="utf-8")
+    assert winners.note_for("Nothing1", tmp_path) is None
