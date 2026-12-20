@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>b-roll scenes</title>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script></head><body>
+<script type="module">
+// Our own b-roll scenes on the channel-look engine (channel-style-explainer skill). One file, one look per scene:
+//   node core/render/render-video.mjs "<this file>?scene=vox" --aspect 9:16 --out x.mp4      (run from its vendor folder)
+// Portrait scenes keep everything above y=1000: the caption and the avatar live below that.
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { clamp, lerp, Easing, createRng, noise2D, TAU } from "/core/runtime/motion.js";
+import { drawPaperBackground, drawRippedPaperCard, drawHighlighter, drawStamp } from "/core/runtime/primitives.js";
+import { drawHalftoneDots, drawMarkerStroke } from "/core/runtime/sketch-fx.js";
+
+const name = new URLSearchParams(location.search).get("scene") || "vox";
+const out = (t, a, d) => Easing.easeOutCubic(clamp((t - a) / d));
+const back = (t, a, d) => { const u = clamp((t - a) / d) - 1; return Math.max(0, 1 + 2.7 * u * u * u + 1.7 * u * u); };   // never below 0: it is used as a radius
+const rr = (c, x, y, w, h, r) => { c.beginPath(); c.roundRect(x, y, w, h, r); };
+const SCENES = {
+  // Vox-style paper collage: a handset that prints a bill
+  vox: { dur: 3, bg: "#EFE6D2", draw(st, c, t) {
+    drawPaperBackground(c, st.W, st.H, "#EFE6D2");
+    const z = 1 + t * 0.03;
+    c.save(); c.translate(540, 600); c.scale(z, z); c.translate(-540, -600);
+    c.fillStyle = "#E8432E"; c.beginPath(); c.arc(560, 520, 400 * back(t, 0, 0.35), 0, TAU); c.fill();
+    c.save(); c.beginPath(); c.arc(560, 520, 400 * back(t, 0, 0.35), 0, TAU); c.clip();
+    drawHalftoneDots(c, 160, 120, 800, 800, { spacing: 20, radius: 5, color: "rgba(60,0,0,.20)" }); c.restore();
+    // receipt, printing line by line
+    const len = 120 + 620 * out(t, 0.35, 1.9);
+    c.save(); c.translate(690, 350); c.rotate(0.07);
+    drawRippedPaperCard(c, 0, 0, 300, len, { seed: 8, jag: 16 });
+    c.beginPath(); c.rect(0, 0, 300, len - 12); c.clip();
+    for (let i = 0; i < 9; i++) {
+      const y = 62 + i * 74;
+      st.drawText(`MIN ${i + 1}`, 28, y, { size: 36, weight: 800, color: "#1d1a17", family: "Consolas, monospace" });
+      st.drawText("$", 268, y, { size: 44, weight: 900, color: "#C22A18", align: "right", family: "Consolas, monospace" });
+      c.fillStyle = "rgba(0,0,0,.16)"; c.fillRect(28, y + 18, 240, 2);
+    }
+    c.restore();
+    // the phone: a cut-out with a white edge and a hard shadow
+    const p = back(t, 0.08, 0.4), ring = Math.sin(t * 46) * 0.035 * (t % 1 < 0.6 ? 1 : 0);
+    const handset = () => { c.beginPath(); c.moveTo(-250, -70); c.bezierCurveTo(-250, -210, -120, -215, 0, -215);
+      c.bezierCurveTo(120, -215, 250, -210, 250, -70); c.lineTo(250, -20); c.quadraticCurveTo(250, 10, 215, 10); c.lineTo(130, 10);
+      c.quadraticCurveTo(100, 10, 100, -25); c.lineTo(96, -75); c.quadraticCurveTo(0, -100, -96, -75); c.lineTo(-100, -25);
+      c.quadraticCurveTo(-100, 10, -130, 10); c.lineTo(-215, 10); c.quadraticCurveTo(-250, 10, -250, -20); c.closePath(); };
+    const base = () => { c.beginPath(); c.moveTo(-130, -60); c.lineTo(130, -60); c.lineTo(235, 250); c.quadraticCurveTo(240, 290, 200, 290);
+      c.lineTo(-200, 290); c.quadraticCurveTo(-240, 290, -235, 250); c.closePath(); };
+    c.save(); c.translate(380, 620 + (1 - p) * 700); c.rotate(-0.08);
+    for (const [shape, lift] of [[base, 0], [handset, 1]]) {
+      c.save(); if (lift) { c.translate(0, -60 - 14 * Math.abs(ring) * 20); c.rotate(ring); }
+      c.save(); c.translate(16, 20); shape(); c.fillStyle = "rgba(0,0,0,.28)"; c.fill(); c.restore();
+      shape(); c.lineWidth = 26; c.lineJoin = "round"; c.strokeStyle = "#FFFDF6"; c.stroke(); c.fillStyle = "#26221F"; c.fill();
+      c.save(); shape(); c.clip(); drawHalftoneDots(c, -260, -230, 520, 540, { spacing: 13, radius: 3.4, color: "rgba(255,255,255,.17)" }); c.restore();
+      c.restore();
+    }
+    c.fillStyle = "#EFE6D2"; c.beginPath(); c.arc(0, 130, 92, 0, TAU); c.fill();
+    for (let i = 0; i < 10; i++) { const a = i / 10 * TAU + t * 2.2; c.fillStyle = "#26221F"; c.beginPath(); c.arc(Math.cos(a) * 62, 130 + Math.sin(a) * 62, 13, 0, TAU); c.fill(); }
+    c.restore();
+    drawStamp(c, st, 420, 205, "PER MINUTE", clamp((t - 1.35) / 0.4), { color: "#1d1a17", size: 78, angle: -0.1 });
+    c.restore();
+  } },
+  // CGP Grey-style stick figure choosing between three replies
+  stick: { dur: 2.4, bg: "#6C8F59", draw(st, c, t) {
+    c.fillStyle = "#6C8F59"; c.fillRect(0, 0, st.W, st.H);
+    const rng = createRng(5); c.strokeStyle = "#59794A"; c.lineWidth = 5; c.lineCap = "round";
+    for (let i = 0; i < 90; i++) { const x = rng() * 1080, y = rng() * 1920; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 8, y - 24); c.stroke(); }
+    const pick = t > 1.0, labels = ["Please hold...", "Which day suits you?", "Bye!"];
+    labels.forEach((s, i) => {
+      const u = back(t, 0.05 + i * 0.12, 0.32), chosen = i === 1, gone = pick && !chosen ? out(t, 1.0, 0.25) : 0;
+      const g = chosen && pick ? 1 + 0.12 * back(t, 1.0, 0.3) : 1, y = 190 + i * 165;
+      c.save(); c.translate(540 + gone * (i ? 900 : -900), y); c.rotate((i - 1) * 0.02 + gone * 0.5); c.scale(u * g, u * g);
+      rr(c, -370, -62, 740, 124, 26); c.fillStyle = chosen && pick ? "#F9CE49" : "#fff"; c.fill(); c.lineWidth = 11; c.strokeStyle = "#050505"; c.stroke();
+      st.drawText(s, 0, 4, { size: 58, weight: 800, color: "#050505", align: "center", baseline: "middle", family: '"Comic Sans MS", sans-serif' });
+      c.restore();
+    });
+    // the decider
+    const x = 540, y = 760, L = (a, b) => { c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.stroke(); };
+    const bob = Math.sin(t * 7) * 5; c.save(); c.translate(x, y + bob); c.scale(1.35, 1.35);
+    c.lineWidth = 11; c.strokeStyle = "#050505"; c.lineJoin = "round";
+    L([0, 48], [0, 140]); L([0, 140], [-42, 228]); L([0, 140], [42, 228]);
+    L([0, 74], [-62, 118]); pick ? (L([0, 74], [62, 70]), L([62, 70], [104, 6 - 44 * back(t, 1.0, 0.3)])) : (L([0, 74], [52, 96]), L([52, 96], [34, 44]));
+    c.beginPath(); c.ellipse(0, 0, 61, 48, 0, 0, TAU); c.fillStyle = "#D4D4D4"; c.fill(); c.stroke();
+    const look = pick ? -9 : Math.sin(t * 9) * 12; c.fillStyle = "#050505";
+    for (const e of [-20, 20]) { c.beginPath(); c.ellipse(e + look * 0.8, -8 + (pick ? -8 : 0), 7, 11, 0, 0, TAU); c.fill(); }
+    c.lineWidth = 6; c.beginPath(); pick ? c.arc(0, 8, 18, 0.2, Math.PI - 0.2) : (c.moveTo(-12, 22), c.lineTo(12, 22)); c.stroke();
+    c.restore();
+    if (!pick) st.drawText("?", 660, 690 + bob, { size: 120, weight: 900, color: "#fff", strokeColor: "#050505", strokeWidth: 14, family: '"Comic Sans MS", sans-serif' });
+  } },
+  // Kurzgesagt-style flat vector: Orpheus' lyre sings
+  lyre: { dur: 2.5, bg: "#1B1147", draw(st, c, t) {
+    const g = c.createLinearGradient(0, 0, 0, 1920); g.addColorStop(0, "#140B3A"); g.addColorStop(0.55, "#3D1662"); g.addColorStop(1, "#ED278F"); c.fillStyle = g; c.fillRect(0, 0, 1080, 1920);
+    const rng = createRng(9); for (let i = 0; i < 120; i++) { const x = rng() * 1080, y = rng() * 1500, r = 1.5 + rng() * 3.5; c.globalAlpha = 0.45 + 0.5 * Math.sin(t * 5 + i); c.fillStyle = "#F2FFFA"; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); } c.globalAlpha = 1;
+    const cx = 540, cy = 560, s = back(t, 0, 0.45);
+    for (let i = 0; i < 5; i++) { const k = ((t * 0.75 + i / 5) % 1); c.globalAlpha = (1 - k) * 0.55; c.lineWidth = 26 * (1 - k) + 4; c.strokeStyle = ["#78EBF9", "#FFD349", "#FF5770"][i % 3]; c.beginPath(); c.arc(cx, cy, 190 + k * 620, 0, TAU); c.stroke(); } c.globalAlpha = 1;
+    const halo = c.createRadialGradient(cx, cy, 60, cx, cy, 460); halo.addColorStop(0, "rgba(248,253,85,.5)"); halo.addColorStop(1, "rgba(248,253,85,0)"); c.fillStyle = halo; c.fillRect(0, 0, 1080, 1100);
+    c.save(); c.translate(cx, cy); c.scale(s, s); c.rotate(Math.sin(t * 3) * 0.05);
+    const arm = (m) => { c.beginPath(); c.moveTo(m * 60, 250); c.bezierCurveTo(m * 330, 190, m * 250, -20, m * 190, -130); c.bezierCurveTo(m * 150, -220, m * 215, -300, m * 285, -270); };
+    c.lineCap = "round"; for (const m of [-1, 1]) { arm(m); c.lineWidth = 64; c.strokeStyle = m < 0 ? "#C98A1B" : "#FFD349"; c.stroke(); }
+    c.fillStyle = "#FF5770"; rr(c, -235, -175, 470, 52, 26); c.fill(); c.fillStyle = "#FF8A9B"; rr(c, -235, -175, 470, 20, 10); c.fill();
+    c.fillStyle = "#C98A1B"; c.beginPath(); c.ellipse(0, 265, 150, 80, 0, 0, TAU); c.fill(); c.fillStyle = "#FFD349"; c.beginPath(); c.ellipse(16, 252, 130, 62, 0, 0, TAU); c.fill();
+    for (let i = 0; i < 6; i++) { const x = -100 + i * 40, amp = 13 * Math.sin(t * 34 + i * 1.3) * (0.5 + 0.5 * Math.sin(t * 6 + i)); c.lineWidth = 7; c.strokeStyle = "#F2FFFA"; c.beginPath(); c.moveTo(x, -130); c.quadraticCurveTo(x + amp * 2, 60, x * 0.8, 240); c.stroke(); }
+    c.restore();
+    for (let i = 0; i < 6; i++) { const k = (t * 0.6 + i * 0.17) % 1, a = -2.6 + i * 0.42, x = cx + Math.cos(a) * (220 + k * 330), y = cy + Math.sin(a) * (220 + k * 330); c.globalAlpha = Math.sin(k * Math.PI); c.fillStyle = ["#78EBF9", "#F8FD55", "#A5D6BE"][i % 3];
+      c.save(); c.translate(x, y); c.rotate(Math.sin(t * 5 + i) * 0.3); c.beginPath(); c.ellipse(0, 0, 30, 22, -0.4, 0, TAU); c.fill(); c.fillRect(20, -104, 11, 104); c.beginPath(); c.moveTo(20, -104); c.quadraticCurveTo(76, -84, 62, -34); c.quadraticCurveTo(56, -66, 31, -70); c.fill(); c.restore(); } c.globalAlpha = 1;
+  } },
+  // 3D phone, answering
+  phone3d: { dur: 1.8, bg: "#0B0F17", async setup(st) {
+    const { createThreeStage, build3DPhone, THREE } = await import("/core/runtime/three-helpers.js");
+    const s = createThreeStage(st, { background: 0x0b1220, cameraPos: [0, -0.6, 15], lookAt: [0, -2.6, 0], fov: 46, rimIntensity: 9 });
+    const ph = build3DPhone({ bodyColor: 0xff7a3d }); s.scene.add(ph.group); ph.group.position.y = 0.4;
+    const rings = [0, 1, 2].map((i) => { const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.035, 12, 90), new THREE.MeshBasicMaterial({ color: 0x3ddc84, transparent: true })); s.scene.add(m); m.position.set(0, 0.4, -0.9); return m; });
+    return { s, ph, rings };
+  }, draw(st, c, t, d) {
+    c.clearRect(0, 0, st.W, st.H);
+    d.ph.group.rotation.set(0.06, lerp(-2.7, -0.28, back(t, 0, 0.7)) + t * 0.12, Math.sin(t * 40) * 0.02 * (t < 0.7 ? 1 : 0)); const z = 1.02 + 0.05 * t; d.ph.group.scale.set(z, z, z);
+    d.rings.forEach((m, i) => { const k = (t * 0.9 + i / 3) % 1; m.scale.setScalar(1.6 + k * 3); m.material.opacity = (1 - k) * 0.9; });
+    d.ph.updateScreen((x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#123a2a"); g.addColorStop(1, "#07140f"); x.fillStyle = g; x.fillRect(0, 0, w, h);
+      x.textAlign = "center"; x.fillStyle = "#3DDC84"; x.beginPath(); x.arc(w / 2, 400, 120, 0, TAU); x.fill(); x.fillStyle = "#07140f"; x.font = "900 130px Arial"; x.fillText("AI", w / 2, 446);
+      x.fillStyle = "#fff"; x.font = "800 62px Arial"; x.fillText("Receptionist", w / 2, 640); x.fillStyle = "#9fe8c0"; x.font = "600 44px Arial"; x.fillText(t < 0.7 ? "calling..." : "answered", w / 2, 715);
+      for (let i = 0; i < 17; i++) { const a = 22 + 70 * Math.abs(Math.sin(t * 11 + i * 0.9)) * (t < 0.7 ? 0.15 : 1); x.fillStyle = "#3DDC84"; x.fillRect(70 + i * 24, 880 - a / 2, 12, a); } });
+    d.s.render();
+  } },
+  // Pixel art (pixelcore's rules: small grid, few colours, hard pixels): the caller talks, stops, and the gate opens
+  pause: { dur: 3.5, bg: "#1a1c2c", setup() { const p = document.createElement("canvas"); p.width = 135; p.height = 240; return p; }, draw(st, c, t, p) {
+    const x = p.getContext("2d"), R = (col, a, b, w, h) => { x.fillStyle = col; x.fillRect(Math.round(a), Math.round(b), w, h); };
+    R("#1a1c2c", 0, 0, 135, 240); R("#29366f", 0, 60, 135, 180); const rng = createRng(2);
+    for (let i = 0; i < 40; i++) R(i % 3 ? "#5d275d" : "#f4f4f4", rng() * 135, rng() * 58, 1, 1);
+    for (let i = 0; i < 9; i++) { const h = 14 + rng() * 24; R("#333c57", i * 16 - 4, 92 - h, 14, h); for (let k = 0; k < 6; k++) if (rng() > 0.4) R("#ffcd75", i * 16 - 1 + (k % 2) * 5, 95 - h + 4 * k, 2, 2); }
+    R("#257179", 0, 92, 135, 4); R("#38b764", 0, 92, 135, 1); R("#566c86", 0, 96, 135, 144); for (let i = 0; i < 12; i++) R("#94b0c2", i * 16 - 4, 112, 8, 2);
+    const quiet = t > 1.5, open = t > 2.0;
+    // caller
+    const b = quiet ? 0 : Math.floor(t * 8) % 2; R("#3b5dc9", 14, 76 - b, 14, 17); R("#f2c8a0", 15, 62 - b, 12, 13); R("#5d275d", 14, 59 - b, 14, 5); R("#1a1c2c", 23, 67 - b, 2, 2); R(quiet ? "#b13e53" : "#1a1c2c", 22, 71 - b, 4, quiet ? 1 : 2 + b); R("#f4f4f4", 28, 66 - b, 3, 8); R("#1a1c2c", 16, 92, 4, 3); R("#1a1c2c", 23, 92, 4, 3);
+    // sound bars travel right, then stop
+    for (let i = 0; i < 11; i++) { const age = t - i * 0.06, on = age > 0 && age < 1.5; const h = on ? 3 + Math.round(11 * Math.abs(Math.sin(age * 13 + i * 2))) : 1; R(on ? "#73eff7" : "#566c86", 36 + i * 5, 74 - h / 2, 3, h); }
+    // the gate guard (Silero) and its light
+    R("#333c57", 96, 50, 6, 43); R("#f4f4f4", 97, 51, 1, 41); R("#1a1c2c", 91, 40, 16, 12); R(open ? "#38b764" : "#b13e53", 93, 42, 12, 8); R("#f4f4f4", open ? 97 : 96, 44, open ? 1 : 2, 4); if (!open) R("#f4f4f4", 100, 44, 2, 4); else { R("#f4f4f4", 98, 45, 1, 2); R("#f4f4f4", 99, 45, 2, 1); }
+    const k = open ? Math.min(1, Math.floor((t - 2.0) * 10) / 3) : 0; for (let i = 0; i < 7; i++) R(i % 2 ? "#f4f4f4" : "#ef7d57", 92 - i * 5 * (1 - k), 78 - i * 5 * k, 5, 3);
+    // robot waits behind it
+    const rb = open ? Math.floor(t * 8) % 2 : 0; R("#94b0c2", 113, 64 - rb, 15, 13); R("#1a1c2c", 115, 67 - rb, 11, 6); R(open ? "#38b764" : "#73eff7", 117, 69 - rb, 2, 2); R(open ? "#38b764" : "#73eff7", 122, 69 - rb, 2, 2); R("#f4f4f4", 120, 60 - rb, 1, 4); R("#b13e53", 119, 58 - rb, 3, 2); R("#566c86", 115, 78 - rb, 11, 14);
+    // pause banner
+    if (quiet) { const s = Math.min(4, Math.floor((t - 1.5) * 24)); R("#1a1c2c", 67 - 5 * s, 24, 10 * s, 26); R("#ffcd75", 68 - 5 * s, 25, Math.max(0, 10 * s - 2), 24); if (s === 4) { R("#1a1c2c", 57, 29, 7, 16); R("#1a1c2c", 71, 29, 7, 16); } }
+    c.imageSmoothingEnabled = false; c.drawImage(p, 0, 0, 1080, 1920);
+  } },
+  // 16:9 "dropped two wts" message. Text and times: the Titan brief's own sourced figures.
+  sms: { dur: 5.8, bg: "#07131d", draw(st, c, t) {
+    c.fillStyle = "#07131d"; c.fillRect(0, 0, 1920, 1080); c.strokeStyle = "rgba(120,170,200,.10)"; c.lineWidth = 2;
+    for (let r = 120; r < 1500; r += 120) { c.beginPath(); c.arc(1560, 540, r, 0, TAU); c.stroke(); }
+    const a = t * 1.1, sw = c.createConicGradient(a, 1560, 540); sw.addColorStop(0, "rgba(90,220,190,0)"); sw.addColorStop(0.86, "rgba(90,220,190,0)"); sw.addColorStop(1, "rgba(90,220,190,.28)"); c.fillStyle = sw; c.beginPath(); c.arc(1560, 540, 840, 0, TAU); c.fill();
+    const gone = t > 4.2, blink = gone ? Math.max(0, 1 - (t - 4.2) * 1.5) : 0.6 + 0.4 * Math.sin(t * 6); c.globalAlpha = blink; c.fillStyle = "#5ADCBE"; c.beginPath(); c.arc(1560, 690, 17, 0, TAU); c.fill(); c.globalAlpha = 1;
+    st.drawText("TITAN, 18 JUNE 2023", 150, 190, { size: 46, weight: 700, color: "#8FB4C8", letterSpacing: 2 });
+    const u = out(t, 0.2, 0.4); c.globalAlpha = u; rr(c, 150, 300 + 40 * (1 - u), 1180, 250, 36); c.fillStyle = "#12354A"; c.fill();
+    const msg = "dropped two wts"; st.drawText(msg.slice(0, Math.ceil(msg.length * clamp((t - 0.6) / 1.1))), 205, 460 + 40 * (1 - u), { size: 108, weight: 800, color: "#fff" }); c.globalAlpha = 1;
+    const v = out(t, 1.8, 0.4); c.globalAlpha = v; st.drawText("10:47:27", 150, 650, { size: 60, weight: 700, color: "#8FB4C8" }); c.globalAlpha = 1;
+    const w = out(t, 3.4, 0.4); c.globalAlpha = w; st.drawText("last ping 10:47:33", 150, 800, { size: 92, weight: 900, color: "#FF6A5A" }); st.drawText("about 3,346 m down", 150, 880, { size: 52, weight: 600, color: "#E6F1F7" }); c.globalAlpha = 1;
+  } },
+  // 16:9 blueprint of the hull: carbon tube, titanium domes
+  hull: { dur: 11, bg: "#0E2C4F", draw(st, c, t) {
+    c.fillStyle = "#0E2C4F"; c.fillRect(0, 0, 1920, 1080); c.strokeStyle = "rgba(255,255,255,.07)"; c.lineWidth = 2; for (let x = 0; x < 1920; x += 60) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 1080); c.stroke(); } for (let y = 0; y < 1080; y += 60) { c.beginPath(); c.moveTo(0, y); c.lineTo(1920, y); c.stroke(); }
+    const z = 1 + t * 0.006, cy = 520, R = 220, gap = 170 * (1 - Easing.easeInOutCubic(clamp((t - 4.6) / 1.2))), L0 = 560, L1 = 1360; c.save(); c.translate(960, cy); c.scale(z, z); c.translate(-960, -cy);
+    // winding tube, wrapped left to right
+    const p = Easing.easeInOutCubic(clamp((t - 0.3) / 3)); c.save(); c.beginPath(); c.rect(L0, cy - R, (L1 - L0) * p, R * 2); c.clip(); c.fillStyle = "#1A1F26"; c.fillRect(L0, cy - R, L1 - L0, R * 2); c.lineWidth = 7;
+    for (let x = L0 - 500; x < L1 + 100; x += 26) { c.strokeStyle = "rgba(190,205,220,.20)"; c.beginPath(); c.moveTo(x, cy + R); c.lineTo(x + 150, cy - R); c.stroke(); c.strokeStyle = "rgba(120,140,160,.16)"; c.beginPath(); c.moveTo(x + 330, cy + R); c.lineTo(x + 180, cy - R); c.stroke(); }
+    const sh = c.createLinearGradient(0, cy - R, 0, cy + R); sh.addColorStop(0, "rgba(255,255,255,.22)"); sh.addColorStop(0.35, "rgba(255,255,255,.02)"); sh.addColorStop(1, "rgba(0,0,0,.55)"); c.fillStyle = sh; c.fillRect(L0, cy - R, L1 - L0, R * 2); c.restore();
+    if (p > 0 && p < 1) { const x = L0 + (L1 - L0) * p; c.strokeStyle = "#FFB020"; c.lineWidth = 8; c.beginPath(); c.moveTo(x, cy - R - 16); c.lineTo(x, cy + R + 16); c.stroke(); }
+    // domes arrive and close the ends
+    const d = out(t, 3.7, 0.7); for (const m of [-1, 1]) { c.save(); c.globalAlpha = d; c.translate((m < 0 ? L0 : L1) + m * (gap + 240 * (1 - d)), cy); c.scale(m, 1); const g = c.createLinearGradient(0, -R, 0, R); g.addColorStop(0, "#EEF3F7"); g.addColorStop(0.5, "#9FB0BD"); g.addColorStop(1, "#51606C"); c.fillStyle = g; c.beginPath(); c.arc(0, 0, R, -Math.PI / 2, Math.PI / 2); c.fill(); c.fillStyle = "#C3CFD8"; c.fillRect(-16, -R - 12, 30, R * 2 + 24); if (m > 0) { c.fillStyle = "#0E2C4F"; c.beginPath(); c.ellipse(R - 22, 0, 13, 52, 0, 0, TAU); c.fill(); } c.restore(); }
+    c.restore();
+    const label = (at, x, y, tx, ty, s, col) => { const u = out(t, at, 0.45); if (!u) return; c.globalAlpha = u; c.strokeStyle = col; c.lineWidth = 5; c.beginPath(); c.moveTo(x, y); c.lineTo(lerp(x, tx, u), lerp(y, ty, u)); c.stroke(); c.fillStyle = col; c.beginPath(); c.arc(x, y, 11, 0, TAU); c.fill(); st.drawText(s, tx, ty + (ty > y ? 70 : -24), { size: 66, weight: 800, color: "#fff", align: "center" }); c.globalAlpha = 1; };
+    label(1.6, 960, 330, 960, 190, "wound carbon fibre", "#FFB020"); label(5.6, 440, 690, 440, 840, "titanium dome", "#7FE0FF"); label(5.9, 1480, 690, 1480, 840, "titanium dome", "#7FE0FF");
+  } },
+  // 16:9 the loud bang: the layers of the hull wall come apart
+  layers: { dur: 9, bg: "#120F14", draw(st, c, t) {
+    const hit = 1.0, k = t < hit ? 0 : out(t, hit, 0.35) * 0.55 + 0.45 * Easing.easeInOutCubic(clamp((t - 2.6) / 4)), q = t > hit ? Math.exp(-(t - hit) * 5) : 0;
+    c.fillStyle = "#120F14"; c.fillRect(0, 0, 1920, 1080); c.save(); c.translate(Math.sin(t * 90) * 16 * q, Math.cos(t * 77) * 12 * q);
+    for (let i = 0; i < 9; i++) { const open = k * (i - 4) * 17, y = 500 + (i - 4) * 50 + open; const top = [], bot = []; for (let x = -40; x <= 1960; x += 20) { const bulge = k * (i - 4) * 13 * Math.exp(-(((x - 1060) / 420) ** 2)) + k * 5 * noise2D(x * 0.02, i * 3, 4); top.push([x, y + bulge]); bot.push([x, y + 46 + bulge * 0.9]); }
+      c.beginPath(); top.forEach((p, j) => j ? c.lineTo(...p) : c.moveTo(...p)); bot.reverse().forEach((p) => c.lineTo(...p)); c.closePath(); c.fillStyle = i % 2 ? "#3A414B" : "#2A3038"; c.fill(); c.save(); c.clip(); c.strokeStyle = "rgba(210,220,230,.16)"; c.lineWidth = 3; for (let x = -100; x < 2000; x += 22) { c.beginPath(); c.moveTo(x, y - 90); c.lineTo(x + (i % 2 ? 70 : -70), y + 130); c.stroke(); } c.restore(); }
+    c.restore();
+    if (q > 0.02) { c.globalAlpha = q * 0.75; c.strokeStyle = "#FFB020"; for (let i = 0; i < 4; i++) { c.lineWidth = 12 - i * 2; c.beginPath(); c.arc(1060, 500, (t - hit) * 1500 + i * 70, 0, TAU); c.stroke(); } c.globalAlpha = 1; }
+    const u = out(t, hit + 0.5, 0.4); c.globalAlpha = u; c.fillStyle = "rgba(12,10,14,.82)"; c.fillRect(100, 860, 1010, 150); st.drawText("carbon fibre layers coming apart", 135, 957, { size: 58, weight: 800, color: "#FFD27A" }); c.globalAlpha = 1;
+  } },
+  // 16:9 depth chart for the Titan film. Depths: the brief's own sourced figures.
+  depth: { dur: 8, bg: "#06243a", draw(st, c, t) {
+    const W = 1920, H = 1080, g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#1d7ea8"); g.addColorStop(0.35, "#0b3f63"); g.addColorStop(1, "#020a14"); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    for (let i = 0; i < 7; i++) { const x = 160 + i * 270 + Math.sin(t * 0.5 + i) * 30; const b = c.createLinearGradient(0, 0, 0, 620); b.addColorStop(0, "rgba(255,255,255,.12)"); b.addColorStop(1, "rgba(255,255,255,0)"); c.fillStyle = b; c.beginPath(); c.moveTo(x, 0); c.lineTo(x + 90, 0); c.lineTo(x - 60, 620); c.lineTo(x - 260, 620); c.fill(); }
+    const rng = createRng(3); for (let i = 0; i < 130; i++) { const x = rng() * W, y = (rng() * H - t * 26 * (0.4 + rng()) + H * 4) % H; c.fillStyle = `rgba(210,235,255,${0.10 + rng() * 0.25})`; c.beginPath(); c.arc(x, y, 1 + rng() * 2.4, 0, TAU); c.fill(); }
+    const top = 120, bot = 1000, Y = (m) => top + (bot - top) * m / 3800, x0 = 560;
+    c.strokeStyle = "rgba(255,255,255,.55)"; c.lineWidth = 4; c.beginPath(); c.moveTo(x0, top); c.lineTo(x0, bot); c.stroke();
+    for (let m = 0; m <= 3800; m += 200) { c.lineWidth = 3; c.beginPath(); c.moveTo(x0, Y(m)); c.lineTo(x0 - (m % 1000 ? 18 : 42), Y(m)); c.stroke(); if (m % 1000 === 0) st.drawText(m ? `${m.toLocaleString("en-US")} m` : "surface", x0 - 62, Y(m), { size: 40, weight: 700, color: "#D6ECFF", align: "right", baseline: "middle" }); }
+    const depth = 3800 * Easing.easeInOutCubic(clamp((t - 0.3) / 5.2));
+    const mark = (m, a, b, col) => { if (depth < m) return; const at = 0.3 + 5.2 * (m / 3800 < 0.5 ? Math.cbrt(m / 3800 / 4) : 1 - Math.cbrt((1 - m / 3800) * 2) / 2); const u = out(t, at, 0.45);
+      c.globalAlpha = u; c.strokeStyle = col; c.lineWidth = 5; c.setLineDash([16, 12]); c.beginPath(); c.moveTo(x0, Y(m)); c.lineTo(x0 + 560 * u, Y(m)); c.stroke(); c.setLineDash([]);
+      st.drawText(a, x0 + 590, Y(m) - 12, { size: 64, weight: 900, color: col, baseline: "bottom" }); st.drawText(b, x0 + 590, Y(m) + 2, { size: 38, weight: 600, color: "#E9F5FF", baseline: "top" }); c.globalAlpha = 1; };
+    mark(1300, "1,300 m", "what the viewport was certified for", "#FFB020"); mark(3800, "about 3,800 m", "the Titanic", "#FF5A4D");
+    const y = Y(depth) , x = x0 + 170; const beam = c.createRadialGradient(x + 110, y + 10, 10, x + 110, y + 10, 330); beam.addColorStop(0, "rgba(255,245,200,.40)"); beam.addColorStop(1, "rgba(255,245,200,0)"); c.fillStyle = beam; c.beginPath(); c.moveTo(x + 90, y); c.lineTo(x + 420, y - 110); c.lineTo(x + 420, y + 150); c.fill();
+    c.save(); c.translate(x, y + Math.sin(t * 3) * 4); rr(c, -105, -44, 210, 88, 44); c.fillStyle = "#F3F6F8"; c.fill(); c.fillStyle = "#2B3138"; c.fillRect(-58, -44, 116, 88); c.fillStyle = "#9fb3c2"; c.fillRect(-100, 46, 200, 12); c.fillStyle = "#0b3f63"; c.beginPath(); c.arc(82, 0, 15, 0, TAU); c.fill(); c.restore();
+  } },
+};
+const S = SCENES[name]; if (!S) throw new Error("no scene " + name);
+const stage = new ExplainerStage({ id: name, title: name, duration: S.dur, fps: 30, bg: S.bg });
+const data = S.setup ? await S.setup(stage) : null;
+stage.start((t, st) => S.draw(st, st.ctx, t, data));
+</script></body></html>

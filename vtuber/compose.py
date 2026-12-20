@@ -8,7 +8,8 @@ edit.json (written by the director, editable by hand):
     {"start": 0.0, "end": 2.2, "text": "...", "emotion": "happy", "talk": [0..1 per frame] (optional),
      "spot": "center_big", "enter": "drop_from_sky", "camera": "zoom_punch",
      "arms": "wave", "broll": "neon city night",
-     "vfx": "chipmunk", "mfx": "drop", "sfx": "boing"}      (optional, see soundtrack.py)
+     "vfx": "chipmunk", "mfx": "drop", "sfx": "boing",      (optional, see soundtrack.py)
+     "clip": "scenes/out/x.mp4", "clip_from": 2.0}          (optional: a ready-made clip as this shot's b-roll)
   ],
   "music": {"mood": "funky" | "auto", "file": null, "gain_db": -17} | null,
   "soundtrack": true      (false = dry voice only)
@@ -17,6 +18,7 @@ Unknown names fall back to safe defaults, so a hand edit can never crash a rende
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import subprocess
@@ -247,13 +249,54 @@ def default_workers(free_gb: float | None = None, cpus: int | None = None) -> in
     return max(1, min(6, cpus // 3, by_mem))
 
 
-def _explain(beats: list[dict], script: str = "") -> list:
-    """One explainer graphic per spoken LINE (a split long line shares its graphic), the avatar moved under
+LOOKS = ("papercut", "sketch", "anatomy")   # broll_mode "all" takes turns through every drawn look
+
+
+def card_spot(spot: str | None, i: int) -> str | None:
+    """The small top spot lands on a drawn card's headline: stand under the card instead."""
+    return spot if spot != "tiny_top" else ("under_left" if i % 2 == 0 else "under_right")
+
+
+def own_clip(b: dict, cache: Path = styled.CACHE) -> Path | None:
+    """A shot's own clip (a skill's scene, a product demo, a screen recording), fitted to the reel:
+    30 fps, 1080x1920, and a wide clip sits whole on a blurred copy of itself instead of being cropped."""
+    if not b.get("clip"):
+        return None
+    src = Path(b["clip"])
+    src = src if src.is_absolute() else Path(__file__).resolve().parent.parent / src
+    if not src.is_file():
+        print(f"  clip not found, using normal b-roll: {src}", file=sys.stderr)
+        return None
+    start, secs = max(0.0, float(b.get("clip_from") or 0)), b["end"] - b["start"] + 0.2
+    st = src.stat()
+    key = hashlib.sha1(f"{src}|{st.st_mtime_ns}|{st.st_size}|{start}|{secs:.2f}|2".encode()).hexdigest()[:16]
+    out = cache / f"own_{key}.mp4"
+    if out.exists():
+        return out
+    cache.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(".part.mp4")
+    vf = (f"[0:v]fps={FPS},split[a][b];[a]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+          f"boxblur=40:3,eq=brightness=-0.12[bg];[b]scale={W}:{H}:force_original_aspect_ratio=decrease[fg];"
+          f"[bg][fg]overlay=(W-w)/2:'if(lt(h,H*0.9),H*0.30-h/2,(H-h)/2)',format=yuv420p[v]")
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{start}", "-i", str(src), "-t", f"{secs:.3f}",
+                        "-filter_complex", vf, "-map", "[v]", "-an", "-c:v", "libx264", "-crf", "17",
+                        "-preset", "veryfast", str(tmp)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(f"  clip failed, using normal b-roll: {r.stderr[-200:]}", file=sys.stderr)
+        return None
+    tmp.replace(out)
+    return out
+
+
+def _explain(beats: list[dict], script: str = "", only: set[int] | None = None) -> list:
+    """`only`: just these beats (broll_mode "all" mixes graphics with the other kinds). One explainer graphic per spoken LINE (a split long line shares its graphic), the avatar moved under
     the panel, alternating sides so consecutive lines never look the same. Returns (clip, offset) per beat."""
     from vtuber import explainer
     groups: list[list[int]] = []
     for i, b in enumerate(beats):
-        if b.get("cont") and groups:
+        if only is not None and i not in only:
+            continue
+        if b.get("cont") and groups and groups[-1][-1] == i - 1:
             groups[-1].append(i)
         else:
             groups.append([i])
@@ -292,7 +335,18 @@ def render(edit: dict, out: Path, puppet: Puppet | None = None, use_broll: bool 
     explain = mode == "explain"   # every line gets an explainer graphic instead of b-roll (vtuber/explainer.py)
     if explain:
         use_broll = False
+    everything = mode == "all"   # every look we have: own clips, graphics, stock, and all drawn styles in turn
+    if everything:
+        mode = "mix"
     mode = mode if mode in styled.MODES else "stock"
+    own = {i: c for i, b in enumerate(beats) if use_broll and (c := own_clip(b))}
+    graphics: list = [None] * len(beats)
+    if everything and use_broll:
+        free = [i for i, b in enumerate(beats) if i not in own]
+        turn = set(free[2::3])   # a graphic every third free shot
+        turn |= {i for i in free if beats[i].get("cont") and i - 1 in turn}
+        if turn:
+            graphics = _explain(beats, edit.get("script", ""), turn)
     look = styled.choose_style(edit.get("broll_style", "auto"),
                                " ".join(b.get("text", "") for b in beats[:2]))
     specs: dict[int, dict] = {}
@@ -300,25 +354,33 @@ def render(edit: dict, out: Path, puppet: Puppet | None = None, use_broll: bool 
         planned = styled.plan([b.get("text", "") for b in beats], decide=True)
         specs = dict(enumerate(planned))
         drawn = styled.decide(beats, planned)
+        if everything:   # the closing ask reads better on a card than over generic footage
+            drawn = set(drawn) | {len(beats) - 1}
         print(f"  mix: Groq chose drawn for shots {sorted(drawn)}, stock for the rest")
     else:
         drawn = styled.pick(beats, mode) if use_broll else set()
+
+    looks_used: list[str] = []
 
     def draw(i: int) -> Path | None:
         if i not in specs:   # plan lazily: one Groq call for every shot that needs a card
             todo = sorted(k for k in set(drawn) | {i} if k not in specs)
             for k, s_ in zip(todo, styled.plan([beats[k].get("text", "") for k in todo])):
                 specs[k] = s_
+        style = LOOKS[len(looks_used) % len(LOOKS)] if everything else look
+        looks_used.append(style)
         try:
-            return styled.render(look, specs[i], beats[i]["end"] - beats[i]["start"] + 0.2,
+            return styled.render(style, specs[i], beats[i]["end"] - beats[i]["start"] + 0.2,
                                  seed=edit.get("seed", 7) + i)
         except RuntimeError as e:
             print(f"  styled failed, shot {i}: {e}", file=sys.stderr)
             return None
 
     for i, b in enumerate(beats):
-        clip = None
-        if i in drawn:
+        clip = own.get(i) or graphics[i]
+        if i in own and not b.get("keep_spot"):   # the scene is the point: avatar small, under it
+            b["spot"] = "under_left" if i % 2 == 0 else "under_right"
+        if clip is None and i in drawn:
             clip = draw(i)
         if clip is None and use_broll and b.get("broll"):
             try:
@@ -329,12 +391,14 @@ def render(edit: dict, out: Path, puppet: Puppet | None = None, use_broll: bool 
                 use_broll = mode != "stock"   # no Pexels key: mix still draws its scenes
         if clip is None and use_broll and mode == "mix" and i not in drawn:   # --broll none means none
             clip = draw(i)   # stock had nothing on-topic (or no key): a drawn card beats a generic clip
+        if isinstance(clip, Path) and clip.name.startswith("drawn_"):
+            b["spot"] = card_spot(b.get("spot"), i)
         clips.append(clip)
     if explain:
         clips = _explain(beats, edit.get("script", ""))
     print(f"  b-roll ready in {time.time() - t0:.0f}s ({mode}, {look}, "
           f"{sum(1 for c in clips if c and not isinstance(c, tuple) and Path(c).name.startswith('drawn_'))}"
-          f"/{len(clips)} drawn{', explain' if explain else ''})")
+          f"/{len(clips)} drawn{', explain' if explain else ''}, {len(own)} own clips, {sum(g is not None for g in graphics)} graphics)")
     n = int(round(beats[-1]["end"] * FPS))
     workers = workers or default_workers()
     seg_dir = out.parent / f".{out.stem}_segs"

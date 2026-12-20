@@ -15,6 +15,7 @@ photo2d.py (warps the photo) -> camera + emotion marks + word captions -> mp4.
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import math
 import re
@@ -147,6 +148,28 @@ def words_from_beats(beats: list[dict]) -> list[tuple[str, float, float]]:
             dt = (b["end"] - b["start"]) * (len(w) + 1) / total
             out.append((w, t, t + dt))
             t += dt
+    return out
+
+
+def respell(words: list[tuple[str, float, float]], script: str) -> list[tuple[str, float, float]]:
+    """Whisper's timing, the script's spelling. It hears our own voice as "Grok" for Groq and
+    "See, Ler-O" for Silero; where the two differ, the script's words share that stretch of time."""
+    want = script.split()
+    if not words or not want:
+        return words
+    out = []
+    ops = difflib.SequenceMatcher(None, [_norm(w[0]) for w in words], [_norm(w) for w in want], autojunk=False)
+    for tag, a0, a1, b0, b1 in ops.get_opcodes():
+        if tag == "equal":
+            out += [(want[b0 + k], words[a0 + k][1], words[a0 + k][2]) for k in range(a1 - a0)]
+        elif b1 > b0:
+            t0 = words[a0][1] if a0 < len(words) else words[-1][2]
+            t1 = words[a1 - 1][2] if a1 > a0 else t0
+            total, t = sum(len(w) + 1 for w in want[b0:b1]), t0
+            for w in want[b0:b1]:
+                dt = (t1 - t0) * (len(w) + 1) / total
+                out.append((w, t, t + dt))
+                t += dt
     return out
 
 

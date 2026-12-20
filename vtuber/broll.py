@@ -35,7 +35,7 @@ def _key() -> str:
     return k
 
 
-def _get(url: str) -> dict:
+def _get_once(url: str) -> dict:
     req = urllib.request.Request(url, headers={"Authorization": _key(), "User-Agent": "vtuber-render"})
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
@@ -46,6 +46,17 @@ def _get(url: str) -> dict:
         raise RuntimeError(f"Pexels HTTP {e.code}: {e.read()[:200]!r}") from e
     except json.JSONDecodeError as e:
         raise RuntimeError(f"Pexels returned non-JSON: {e}") from e
+
+
+def _get(url: str) -> dict:
+    """One retry, then RuntimeError: a stalled connection must cost one clip, never the whole reel."""
+    for last in (False, True):
+        try:
+            return _get_once(url)
+        except OSError as e:      # URLError and read timeouts; HTTP errors are RuntimeError already
+            if last:
+                raise RuntimeError(f"Pexels unreachable: {e}") from e
+    raise AssertionError("unreachable")
 
 
 def _best_file(video: dict) -> dict | None:

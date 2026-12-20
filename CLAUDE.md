@@ -9,6 +9,13 @@
 The unattended path. Actions -> render -> `broll`: `mix` (default: Groq reads every line and picks stock vs drawn per shot, no quota; footage for story moments, drawn cards for numbers/verdicts/punchlines/CTAs; any shot whose Pexels clip fails the judge is drawn too; alternation only if Groq is down), `styled` (all drawn), `stock` (old behaviour). `style`: `papercut`, `sketch`, `auto` (one look per reel). Locally: `python reel.py --script x.txt --broll mix --style sketch`. Saved in the edit plan as `broll_mode` / `broll_style`.
 Groq only picks a 1-3 word headline + an icon name from `styled.ICONS`; all drawing is Python. New icon = add primitives to `ICONS` + a `KEYWORDS` row. New look = a `_render_<style>` + add to `STYLES`, bump `VERSION`.
 
+## Every look in one reel (`--broll all`)
+Takes turns: a shot's own `clip`, explainer graphics, Pexels stock, and papercut / sketch / anatomy cards. To put any skill's scene in a reel:
+1. `python reel.py --script x.txt --broll all --plan` writes `edits/x.json` with the shot times, then stops.
+2. Render the scenes: `scenes/scenes.html?scene=vox|stick|lyre|phone3d|pause` (9:16) or `sms|hull|layers|depth` (16:9) (channel-look engine; the command is in the file), `scenes/blender_scenes.py` (Blender 4.4), `scenes/demo/` (HyperFrames keyframes over a real demo clip). Keep the subject above y=1000: captions and the avatar sit below.
+3. Add `"clip": "scenes/out/vox.mp4"` (and `"clip_from"` seconds) to a beat, then `python reel.py --edit edits/x.json --broll all`.
+`hyperframes-keyframes` (global skill) = punch-ins, zooms and camera moves in HyperFrames. A scene that times out after 15 s usually has a JavaScript error.
+
 ## Style skills (`.claude/skills/`, installed by `python scripts/install_skills.py`)
 Pinned in `skills.lock.json`; vendored code lives in `vendor/skill-repos/`. Both are gitignored (third-party). Each skill installs its own node deps on first use; read its setup step before running.
 

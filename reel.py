@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -80,11 +81,14 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--no-llm", action="store_true")
     ap.add_argument("--no-broll", action="store_true")
-    ap.add_argument("--broll", choices=("stock", "styled", "mix", "none", "explain"),
+    ap.add_argument("--broll", choices=("stock", "styled", "mix", "none", "explain", "all"),
                     help="stock = Pexels (default); styled = code-drawn scenes only; mix = Groq picks stock or drawn "
                          "per shot (whichever shows the line best), drawn wherever stock has nothing good; "
                          "none = avatar only, no b-roll at all (same as --no-broll); explain = an animated "
-                         "explainer graphic per line (vtuber/explainer.py), avatar under it")
+                         "explainer graphic per line (vtuber/explainer.py), avatar under it; all = every kind in turn: "
+                         "a shot's own \"clip\", graphics, stock, and papercut / sketch / anatomy")
+    ap.add_argument("--plan", action="store_true",
+                    help="stop after writing edits/<name>.json, so shots can be given their own \"clip\" before --edit")
     ap.add_argument("--style", choices=("papercut", "sketch", "anatomy", "auto"),
                     help="look for drawn scenes: papercut, sketch (soft hand-drawn), anatomy (isometric instrument), auto (papercut or sketch, one per reel)")
     ap.add_argument("--music", default=None,
@@ -137,7 +141,14 @@ def main() -> int:
             return 1
         shots = director.direct(beats, seed=a.seed, use_llm=not a.no_llm)
         mouth, widen = mouth_tracks(audio, compose.FPS)
-        caps = talk.caption_chunks(words or talk.words_from_beats(beats))
+        words = words or talk.words_from_beats(beats)
+        if a.script:   # on-screen words are spelled as written, not as Whisper heard them
+            words = talk.respell(words, text)
+            lines = [s.strip() for s in re.split(r"(?<=[.?!])\s+", text.strip()) if s.strip()]
+            if len(lines) == len(shots):
+                for b, line in zip(shots, lines):
+                    b["text"] = line
+        caps = talk.caption_chunks(words)
         edit = {"seed": a.seed, "audio": str(audio), "beats": shots,
                 "captions": [{"text": c[0], "start": round(c[1], 3), "end": round(c[2], 3)} for c in caps],
                 "mouth": mouth, "widen": widen,
@@ -158,6 +169,8 @@ def main() -> int:
         edit["broll_style"] = a.style
     if (a.broll or a.style) and not a.edit:
         edit_path.write_text(json.dumps(edit, indent=1, ensure_ascii=False), encoding="utf-8")
+    if a.plan:
+        return 0
     if a.stitch and edit.get("beats"):
         # Their clip is the hook, so the avatar must already be standing there on the first frame. The
         # director's loud shot-0 entrance (drop_from_sky...) showed only his feet right after the cut (run 47352894388).
