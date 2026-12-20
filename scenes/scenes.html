@@ -181,7 +181,7 @@ const SCENES = {
     const W = 1920, H = 1080, g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#1d7ea8"); g.addColorStop(0.35, "#0b3f63"); g.addColorStop(1, "#020a14"); c.fillStyle = g; c.fillRect(0, 0, W, H);
     for (let i = 0; i < 7; i++) { const x = 160 + i * 270 + Math.sin(t * 0.5 + i) * 30; const b = c.createLinearGradient(0, 0, 0, 620); b.addColorStop(0, "rgba(255,255,255,.12)"); b.addColorStop(1, "rgba(255,255,255,0)"); c.fillStyle = b; c.beginPath(); c.moveTo(x, 0); c.lineTo(x + 90, 0); c.lineTo(x - 60, 620); c.lineTo(x - 260, 620); c.fill(); }
     const rng = createRng(3); for (let i = 0; i < 130; i++) { const x = rng() * W, y = (rng() * H - t * 26 * (0.4 + rng()) + H * 4) % H; c.fillStyle = `rgba(210,235,255,${0.10 + rng() * 0.25})`; c.beginPath(); c.arc(x, y, 1 + rng() * 2.4, 0, TAU); c.fill(); }
-    const top = 120, bot = 1000, Y = (m) => top + (bot - top) * m / 3800, x0 = 560;
+    const top = 100, bot = 860, Y = (m) => top + (bot - top) * m / 3800, x0 = 560;
     c.strokeStyle = "rgba(255,255,255,.55)"; c.lineWidth = 4; c.beginPath(); c.moveTo(x0, top); c.lineTo(x0, bot); c.stroke();
     for (let m = 0; m <= 3800; m += 200) { c.lineWidth = 3; c.beginPath(); c.moveTo(x0, Y(m)); c.lineTo(x0 - (m % 1000 ? 18 : 42), Y(m)); c.stroke(); if (m % 1000 === 0) st.drawText(m ? `${m.toLocaleString("en-US")} m` : "surface", x0 - 62, Y(m), { size: 40, weight: 700, color: "#D6ECFF", align: "right", baseline: "middle" }); }
     const depth = 3800 * Easing.easeInOutCubic(clamp((t - 0.3) / 5.2));
