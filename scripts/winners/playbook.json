@@ -1,104 +1,114 @@
 {
   "patterns": [
     {
-      "name": "Bold Claim",
-      "what": "Start with a surprising or extreme statement that challenges expectations",
+      "name": "Benefit Hook",
+      "what": "State a striking, concrete benefit right up front",
       "seen_in": [
         1,
         2,
-        5,
-        6
-      ]
-    },
-    {
-      "name": "Specific Problem",
-      "what": "Identify a niche pain point right away and promise a solution",
-      "seen_in": [
-        2,
         3,
-        4,
+        5,
         7
       ]
     },
     {
-      "name": "Personal Anecdote",
-      "what": "Share a brief, relatable personal moment that frames the topic",
-      "seen_in": [
-        5,
-        8,
-        9,
-        10
-      ]
-    },
-    {
-      "name": "Contrast Hook",
-      "what": "Contrast the creator’s approach with a common misconception or status‑quo",
+      "name": "Specific Demo",
+      "what": "Show a live or tangible demo of the AI in action",
       "seen_in": [
         1,
         3,
         6,
-        11
+        7,
+        8
       ]
     },
     {
-      "name": "High‑Energy Question",
-      "what": "Pose an attention‑grabbing question that the audience wants answered",
+      "name": "High Contrast Metric",
+      "what": "Lead with an eye‑catching multiplier or number",
       "seen_in": [
+        1,
         2,
+        3,
         4,
+        5
+      ]
+    },
+    {
+      "name": "Multilingual Reach",
+      "what": "Highlight language or global scalability",
+      "seen_in": [
+        3,
         7,
+        9
+      ]
+    },
+    {
+      "name": "Emotional Question",
+      "what": "Start with a provocative question or statement",
+      "seen_in": [
+        4,
+        9,
         10
       ]
     }
   ],
   "hooks": [
     {
-      "hook": "When bro says he doesn’t wanna buy a Claude max plan and mass produce ai slop Roblox games",
-      "shape": "Creates intrigue by flipping a typical sales pitch on its head, making viewers wonder what the ‘bro’ will do next",
-      "x": 465.5,
-      "views": 1200000,
-      "creator": "mike_buildsai",
-      "url": "https://www.instagram.com/reel/DgjhYX4xmcM/"
+      "hook": "Power of AI Agents",
+      "shape": "Instantly tells viewers the video reveals a powerful capability, promising a wow factor",
+      "x": 5354.1,
+      "views": 3073275,
+      "creator": "pratiiksaini",
+      "url": "https://www.instagram.com/reel/DfPiT15h52Y/"
     },
     {
-      "hook": "I think I've made something that's going to change the Roblox development scene forever, right?",
-      "shape": "Sets massive expectation instantly, compelling scroll‑stoppers who want to see the promised breakthrough",
-      "x": 141.8,
-      "views": 159000,
-      "creator": "trevsagents",
-      "url": "https://www.instagram.com/reel/Dex4FgPlcyB/"
+      "hook": ") is crowded with a long line of white, faceless figures.",
+      "shape": "Creates visual intrigue and mystery that makes the scroll stop to see the scene",
+      "x": 4789.5,
+      "views": 32693231,
+      "creator": "handr__me01",
+      "url": "https://www.instagram.com/reel/DgH5I6xDZs5/"
     },
     {
-      "hook": "Bros warming up to make a Roblox game with Claude",
-      "shape": "Uses casual, peer‑like language that feels inclusive and promises a behind‑the‑scenes look",
-      "x": 29.7,
-      "views": 76500,
-      "creator": "mike_buildsai",
-      "url": "https://www.instagram.com/reel/DgRAk-MRoFL/"
+      "hook": "This is not my voice.",
+      "shape": "Contrasts expectation vs reality, prompting curiosity about the voice‑cloning trick",
+      "x": 4379.8,
+      "views": 169934422,
+      "creator": "soojintech",
+      "url": "https://www.instagram.com/reel/DZ6VmSvheDm/"
     },
     {
-      "hook": "Make Roblox Games with Claude",
-      "shape": "Directly states the value proposition in the first few words, eliminating any ambiguity",
-      "x": 27.9,
-      "views": 71900,
-      "creator": "mike_buildsai",
-      "url": "https://www.instagram.com/reel/DgD-qssRDWM/"
+      "hook": "What's going on?",
+      "shape": "A direct question forces the viewer to seek the answer immediately",
+      "x": 802.8,
+      "views": 3916744,
+      "creator": "southwestcopy",
+      "url": "https://www.instagram.com/reel/DZu8UhnO_yO/"
     },
     {
-      "hook": "I wish that I was good enough. Well, check out these once in a while. I posted that video and it got 10 million views. But then this happened.",
-      "shape": "Shows vulnerability then flips to a massive success, creating an emotional hook that pulls viewers in",
-      "x": 13.2,
-      "views": 7700000,
-      "creator": "robertmckeaveney",
-      "url": "https://www.instagram.com/reel/DgOzzqyOu-H/"
+      "hook": "धन्दा प्रोफिट का गेम ही नहीं है, रोटेशन का गेम है, तो तो rs 100 के माल, आपने एक बनंदे को स्सेल किया 30% के Margins पे त आपने 20Rs गबाए, लेकिन वही, rs 100 के माल आपने 10 लोगों को sale किया 10% margin पर, तो आपने 100 रुपए कमाए, तो main game क्या है कि आपको एक आदमे",
+      "shape": "A fast‑paced, high‑energy pitch that promises a hidden profit strategy",
+      "x": 677.7,
+      "views": 4075120,
+      "creator": "hariramrinwaofficial",
+      "url": "https://www.instagram.com/reel/DHfbSKkNqV8/"
+    },
+    {
+      "hook": "Its 3am But you have Claude Max 5x",
+      "shape": "Combines urgency (3 am) with a bold claim, making viewers want to see the late‑night demo",
+      "x": 575.8,
+      "views": 1469808,
+      "creator": "built.not.lucky",
+      "url": "https://www.instagram.com/reel/DgsT4Zxpl3n/"
     }
   ],
   "avoid": [
-    "Vague filler without a clear hook",
-    "Overly long intros that delay the main promise",
-    "Generic statements that don’t target a specific problem"
+    "generic storytelling without a clear benefit",
+    "lack of a concrete hook or demo",
+    "overly vague promises without numbers",
+    "failure to show the AI in action"
   ],
-  "date": "2026-12-20",
+  "date": "2026-12-21",
   "creators": [
     "angus.sewell",
     "mike_buildsai",
@@ -108,6 +118,69 @@
   ],
   "sources": [
     {
+      "url": "https://www.instagram.com/reel/DfPiT15h52Y/",
+      "title": "AI Agents Automate Dashboard Tasks",
+      "views": 3073275,
+      "x": 5354.1,
+      "creator": "pratiiksaini"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DgH5I6xDZs5/",
+      "title": "Low Volume, High Profit Pricing",
+      "views": 32693231,
+      "x": 4789.5,
+      "creator": "handr__me01"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DZ6VmSvheDm/",
+      "title": "Clone Your Voice for Global Content",
+      "views": 169934422,
+      "x": 4379.8,
+      "creator": "soojintech"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DZu8UhnO_yO/",
+      "title": "Business Card Over Romance",
+      "views": 3916744,
+      "x": 802.8,
+      "creator": "southwestcopy"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DHfbSKkNqV8/",
+      "title": "Business Rotation Profit Strategy",
+      "views": 4075120,
+      "x": 677.7,
+      "creator": "hariramrinwaofficial"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DgsT4Zxpl3n/",
+      "title": "Axon Personal AI Dashboard Demo",
+      "views": 1469808,
+      "x": 575.8,
+      "creator": "built.not.lucky"
+    },
+    {
+      "url": "https://www.instagram.com/reel/Dd4XttesVfO/",
+      "title": "Proactive AI Agent for Travel & Business",
+      "views": 11500000,
+      "x": 504.4,
+      "creator": "justyn.ai"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DezBUbMoByO/",
+      "title": "Build a Free AI Voice Receptionist in 15 Minutes",
+      "views": 957539,
+      "x": 492.9,
+      "creator": "arin_darcan"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DdKpLINvI2v/",
+      "title": "Turn “More Than Friends” Into a Client Pitch",
+      "views": 4082339,
+      "x": 491.1,
+      "creator": "pierceskubbs"
+    },
+    {
       "url": "https://www.instagram.com/reel/DgjhYX4xmcM/",
       "title": "Facepalm Over Claude Plan",
       "views": 1200000,
@@ -115,123 +188,74 @@
       "creator": "mike_buildsai"
     },
     {
-      "url": "https://www.instagram.com/reel/Dex4FgPlcyB/",
-      "title": "AI Agents Automate Roblox Game Development",
-      "views": 159000,
-      "x": 141.8,
+      "url": "https://www.instagram.com/reel/DgaY3sBhn1N/",
+      "title": "Running 20 Claude Agents for Printô",
+      "views": 5917540,
+      "x": 363.0,
+      "creator": "marcoslevic"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DdKA1p6IfqT/",
+      "title": "Messy Bun to Outfit Reveal",
+      "views": 6486008,
+      "x": 274.8,
+      "creator": "elaraa.ai.studio"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DSLknvQjBOv/",
+      "title": "Disappearing into the Screen",
+      "views": 1759018,
+      "x": 267.0,
+      "creator": "roman.i.o"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DF0QKWTPeq2/",
+      "title": "Business Intro Reel Overview",
+      "views": 4281891,
+      "x": 262.7,
+      "creator": "kernull_uk"
+    },
+    {
+      "url": "https://www.instagram.com/reel/Dg_RzwHz9qQ/",
+      "title": "Create Roblox Assets from Video References",
+      "views": 265000,
+      "x": 236.3,
       "creator": "trevsagents"
     },
     {
-      "url": "https://www.instagram.com/reel/DgRAk-MRoFL/",
-      "title": "Moving Out to Code Roblox with Claude",
-      "views": 76500,
-      "x": 29.7,
-      "creator": "mike_buildsai"
+      "url": "https://www.instagram.com/reel/DZDGZoUTmrf/",
+      "title": "Business Owner No Time to Eat",
+      "views": 2207040,
+      "x": 210.2,
+      "creator": "harshbhagwani"
     },
     {
-      "url": "https://www.instagram.com/reel/DgD-qssRDWM/",
-      "title": "Make Roblox Games with Claude",
-      "views": 71900,
-      "x": 27.9,
-      "creator": "mike_buildsai"
+      "url": "https://www.instagram.com/reel/Dg-lApYqK2p/",
+      "title": "AI Assistant Handles 2 AM Burst Pipe Call",
+      "views": 56404,
+      "x": 208.9,
+      "creator": "vayrin.io"
     },
     {
-      "url": "https://www.instagram.com/reel/DZNyEF1Nts8/",
-      "title": "AI Courses & Forward Deployed Engineer Tips",
-      "views": 2800000,
-      "x": 17.1,
-      "creator": "angus.sewell"
+      "url": "https://www.instagram.com/reel/DgKzdiUgogQ/",
+      "title": "AI Front Desk Q&A for Business Owners",
+      "views": 111075,
+      "x": 207.0,
+      "creator": "zoie.app"
     },
     {
-      "url": "https://www.instagram.com/reel/DgOzzqyOu-H/",
-      "title": "Turn Viral Videos Into Your Own Wins",
-      "views": 7700000,
-      "x": 13.2,
-      "creator": "robertmckeaveney"
+      "url": "https://www.instagram.com/reel/Dca6LraysMB/",
+      "title": "Degrees Won’t Move Your Shipment",
+      "views": 2876993,
+      "x": 204.0,
+      "creator": "ritik.busyexim"
     },
     {
-      "url": "https://www.instagram.com/reel/DeNGH-Sv15g/",
-      "title": "Scale Your Business with Circle AI Prompt",
-      "views": 281000,
-      "x": 12.3,
-      "creator": "justyn.ai"
-    },
-    {
-      "url": "https://www.instagram.com/reel/Da6AHzxNtNZ/",
-      "title": "Automate Car Buying with AI Agents",
-      "views": 2000000,
-      "x": 12.2,
-      "creator": "angus.sewell"
-    },
-    {
-      "url": "https://www.instagram.com/reel/DeYZ_aVz-h4/",
-      "title": "Pause‑to‑Buy Instagram Reel Technique",
-      "views": 5900000,
-      "x": 10.1,
-      "creator": "robertmckeaveney"
-    },
-    {
-      "url": "https://www.instagram.com/reel/DeZ4D0Pvoxl/",
-      "title": "AI-Powered One‑Sentence Video Editing",
-      "views": 228000,
-      "x": 10.0,
-      "creator": "justyn.ai"
-    },
-    {
-      "url": "https://www.instagram.com/reel/De_AqYOTedK/",
-      "title": "Balance Discovery and Conversion in Your Content Funnel",
-      "views": 5700000,
-      "x": 9.7,
-      "creator": "robertmckeaveney"
-    },
-    {
-      "url": "https://www.instagram.com/reel/Da0p7NNxifz/",
-      "title": "Build a Self‑Improving Quiz Funnel with Posthog",
-      "views": 1300000,
-      "x": 7.9,
-      "creator": "angus.sewell"
-    },
-    {
-      "url": "https://www.instagram.com/reel/DfllQ1gTBQp/",
-      "title": "Steal Viral Content, Add Your Twist",
-      "views": 4500000,
-      "x": 7.7,
-      "creator": "robertmckeaveney"
-    },
-    {
-      "url": "https://www.instagram.com/reel/DfRRba9TFda/",
-      "title": "Head Shoulders Knees and Toes Soccer Challenge",
-      "views": 4500000,
-      "x": 7.7,
-      "creator": "robertmckeaveney"
-    },
-    {
-      "url": "https://www.instagram.com/reel/DffSJh6snkj/",
-      "title": "Get Justin AI Reel Editing Kit",
-      "views": 141000,
-      "x": 6.2,
-      "creator": "justyn.ai"
-    },
-    {
-      "url": "https://www.instagram.com/reel/Dc1mVcZtnq5/",
-      "title": "Bypass Resume Filters with Mutual Connections",
-      "views": 972000,
-      "x": 5.9,
-      "creator": "angus.sewell"
-    },
-    {
-      "url": "https://www.instagram.com/reel/DeSJlofNaIl/",
-      "title": "AI Sentiment Scraping to Predict Stock Drops",
-      "views": 895000,
-      "x": 5.5,
-      "creator": "angus.sewell"
-    },
-    {
-      "url": "https://www.instagram.com/reel/Dgx1wTLyu5n/",
-      "title": "AI‑Powered NSF SBIR Grant Hunt",
-      "views": 810000,
-      "x": 4.9,
-      "creator": "angus.sewell"
+      "url": "https://www.instagram.com/reel/Df-xvSYHS0a/",
+      "title": "Roblox AI Development Workflow",
+      "views": 223000,
+      "x": 198.8,
+      "creator": "trevsagents"
     }
   ]
 }
