@@ -1,69 +1,68 @@
 {
   "patterns": [
     {
-      "name": "Benefit Hook",
-      "what": "State a striking, concrete benefit right up front",
+      "name": "Bold Promise",
+      "what": "State a massive, quantifiable benefit right away",
       "seen_in": [
         1,
         2,
-        3,
-        5,
-        7
+        3
       ]
     },
     {
-      "name": "Specific Demo",
-      "what": "Show a live or tangible demo of the AI in action",
+      "name": "Specific Use‑Case",
+      "what": "Show exactly what the AI does for a niche problem",
       "seen_in": [
         1,
-        3,
-        6,
-        7,
-        8
-      ]
-    },
-    {
-      "name": "High Contrast Metric",
-      "what": "Lead with an eye‑catching multiplier or number",
-      "seen_in": [
-        1,
-        2,
-        3,
         4,
         5
       ]
     },
     {
-      "name": "Multilingual Reach",
-      "what": "Highlight language or global scalability",
+      "name": "Vivid Visual Hook",
+      "what": "Paint a striking scene that grabs attention",
       "seen_in": [
-        3,
-        7,
-        9
+        2,
+        6
       ]
     },
     {
-      "name": "Emotional Question",
-      "what": "Start with a provocative question or statement",
+      "name": "Multilingual Surprise",
+      "what": "Demonstrate language versatility to wow viewers",
       "seen_in": [
-        4,
-        9,
-        10
+        3,
+        5
+      ]
+    },
+    {
+      "name": "Localized Cash Offer",
+      "what": "Mention a concrete monetary incentive in the creator's language",
+      "seen_in": [
+        5,
+        7
+      ]
+    },
+    {
+      "name": "Curiosity Question",
+      "what": "Open with a puzzling question that forces the viewer to watch",
+      "seen_in": [
+        6,
+        8
       ]
     }
   ],
   "hooks": [
     {
       "hook": "Power of AI Agents",
-      "shape": "Instantly tells viewers the video reveals a powerful capability, promising a wow factor",
+      "shape": "A bold claim of power instantly signals high value and makes the viewer wonder what AI can do for them",
       "x": 5354.1,
       "views": 3073275,
       "creator": "pratiiksaini",
       "url": "https://www.instagram.com/reel/DfPiT15h52Y/"
     },
     {
-      "hook": ") is crowded with a long line of white, faceless figures.",
-      "shape": "Creates visual intrigue and mystery that makes the scroll stop to see the scene",
+      "hook": ") is crowded with a long line of white, faceless figures. The vendor looks angry. The right stand (",
+      "shape": "A vivid, almost cinematic description creates instant visual intrigue and compels scrolling",
       "x": 4789.5,
       "views": 32693231,
       "creator": "handr__me01",
@@ -71,42 +70,42 @@
     },
     {
       "hook": "This is not my voice.",
-      "shape": "Contrasts expectation vs reality, prompting curiosity about the voice‑cloning trick",
+      "shape": "A startling personal statement creates mystery and promises a transformation that viewers want to see",
       "x": 4379.8,
       "views": 169934422,
       "creator": "soojintech",
       "url": "https://www.instagram.com/reel/DZ6VmSvheDm/"
     },
     {
+      "hook": "Google + Meta sync workflow",
+      "shape": "Clear, jargon‑free description of a useful automation draws in tech‑savvy viewers looking for shortcuts",
+      "x": 1844.7,
+      "views": 269325,
+      "creator": "scalegirlstack",
+      "url": "https://www.instagram.com/reel/DbA3h-ECwmy/"
+    },
+    {
+      "hook": "एक जिम ओनर तुम्हें 15,000 रुपए देगा, सिर्फ ये एक सिस्टम सेट करने के लिए. देखो कैसे काम करता है.",
+      "shape": "A concrete cash incentive in the local language makes the benefit undeniable and culturally resonant",
+      "x": 858.0,
+      "views": 342326,
+      "creator": "burhankapasi_",
+      "url": "https://www.instagram.com/reel/DhIdK8xI3Xz/"
+    },
+    {
       "hook": "What's going on?",
-      "shape": "A direct question forces the viewer to seek the answer immediately",
+      "shape": "An immediate question triggers curiosity, forcing the audience to stay for the answer",
       "x": 802.8,
       "views": 3916744,
       "creator": "southwestcopy",
       "url": "https://www.instagram.com/reel/DZu8UhnO_yO/"
-    },
-    {
-      "hook": "धन्दा प्रोफिट का गेम ही नहीं है, रोटेशन का गेम है, तो तो rs 100 के माल, आपने एक बनंदे को स्सेल किया 30% के Margins पे त आपने 20Rs गबाए, लेकिन वही, rs 100 के माल आपने 10 लोगों को sale किया 10% margin पर, तो आपने 100 रुपए कमाए, तो main game क्या है कि आपको एक आदमे",
-      "shape": "A fast‑paced, high‑energy pitch that promises a hidden profit strategy",
-      "x": 677.7,
-      "views": 4075120,
-      "creator": "hariramrinwaofficial",
-      "url": "https://www.instagram.com/reel/DHfbSKkNqV8/"
-    },
-    {
-      "hook": "Its 3am But you have Claude Max 5x",
-      "shape": "Combines urgency (3 am) with a bold claim, making viewers want to see the late‑night demo",
-      "x": 575.8,
-      "views": 1469808,
-      "creator": "built.not.lucky",
-      "url": "https://www.instagram.com/reel/DgsT4Zxpl3n/"
     }
   ],
   "avoid": [
-    "generic storytelling without a clear benefit",
-    "lack of a concrete hook or demo",
-    "overly vague promises without numbers",
-    "failure to show the AI in action"
+    "generic, vague intros without a clear benefit",
+    "overly long explanations before the hook",
+    "lack of specific, measurable outcomes",
+    "using only abstract AI buzzwords without showing concrete results"
   ],
   "date": "2026-12-21",
   "creators": [
@@ -137,6 +136,20 @@
       "views": 169934422,
       "x": 4379.8,
       "creator": "soojintech"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DbA3h-ECwmy/",
+      "title": "Google & Meta Sync Workflow in n8n",
+      "views": 269325,
+      "x": 1844.7,
+      "creator": "scalegirlstack"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DhIdK8xI3Xz/",
+      "title": "Gym Membership Automation with n8n & WhatsApp",
+      "views": 342326,
+      "x": 858.0,
+      "creator": "burhankapasi_"
     },
     {
       "url": "https://www.instagram.com/reel/DZu8UhnO_yO/",
@@ -209,6 +222,13 @@
       "creator": "roman.i.o"
     },
     {
+      "url": "https://www.instagram.com/reel/DfDF_diPhmi/",
+      "title": "Create 2.6M‑View AI 3D Video with Claude",
+      "views": 2200413,
+      "x": 266.8,
+      "creator": "morrow.studio3d"
+    },
+    {
       "url": "https://www.instagram.com/reel/DF0QKWTPeq2/",
       "title": "Business Intro Reel Overview",
       "views": 4281891,
@@ -223,39 +243,18 @@
       "creator": "trevsagents"
     },
     {
+      "url": "https://www.instagram.com/reel/Df0brMjNhjA/",
+      "title": "AI Avatar Video Funnel for Local Shops",
+      "views": 6145032,
+      "x": 215.6,
+      "creator": "shaxx.ai"
+    },
+    {
       "url": "https://www.instagram.com/reel/DZDGZoUTmrf/",
       "title": "Business Owner No Time to Eat",
       "views": 2207040,
       "x": 210.2,
       "creator": "harshbhagwani"
-    },
-    {
-      "url": "https://www.instagram.com/reel/Dg-lApYqK2p/",
-      "title": "AI Assistant Handles 2 AM Burst Pipe Call",
-      "views": 56404,
-      "x": 208.9,
-      "creator": "vayrin.io"
-    },
-    {
-      "url": "https://www.instagram.com/reel/DgKzdiUgogQ/",
-      "title": "AI Front Desk Q&A for Business Owners",
-      "views": 111075,
-      "x": 207.0,
-      "creator": "zoie.app"
-    },
-    {
-      "url": "https://www.instagram.com/reel/Dca6LraysMB/",
-      "title": "Degrees Won’t Move Your Shipment",
-      "views": 2876993,
-      "x": 204.0,
-      "creator": "ritik.busyexim"
-    },
-    {
-      "url": "https://www.instagram.com/reel/Df-xvSYHS0a/",
-      "title": "Roblox AI Development Workflow",
-      "views": 223000,
-      "x": 198.8,
-      "creator": "trevsagents"
     }
   ]
 }
