@@ -61,18 +61,18 @@ def video(tmp_path):
 
 def test_ship_defaults_to_draft_and_moves_to_ready(video, tmp_path):
     box = tmp_path / "ig"
-    d = ship.ship(video, "hi\n#ai", "revengine", box=box, today="2026-12-26")
-    assert d == box / "revengine" / "drafts" / "2026-12-26-my-reel"
+    d = ship.ship(video, "hi\n#ai", "revengine.notes", box=box, today="2026-12-26")
+    assert d == box / "revengine.notes" / "drafts" / "2026-12-26-my-reel"
     assert {f.name for f in d.iterdir()} == {"reel.mp4", "cover.jpg", "post.txt"}
     post = (d / "post.txt").read_text(encoding="utf-8")
-    assert "ACCOUNT: revengine" in post and "WHEN: next" in post and "TAGS: #ai" in post
-    r = ship.ship(video, "hi #ai", "revengine", ready=True, box=box, today="2026-12-26")
+    assert "ACCOUNT: revengine.notes" in post and "WHEN: next" in post and "TAGS: #ai" in post
+    r = ship.ship(video, "hi #ai", "revengine.notes", ready=True, box=box, today="2026-12-26")
     assert r.parent.name == "ready" and not d.exists()
 
 
 def test_ship_refuses_reposts_bad_captions_and_unknown_accounts(video, tmp_path):
-    (tmp_path / "revengine" / "posted" / "2026-12-26-my-reel").mkdir(parents=True)
-    for args, kw in ((("hi", "revengine"), {"today": "2026-12-26"}), (("#a " * 31, "revengine"), {}), (("hi", "someone"), {}),
-                     (("hi", "revengine"), {"when": "tomorrow"})):
+    (tmp_path / "revengine.notes" / "posted" / "2026-12-26-my-reel").mkdir(parents=True)
+    for args, kw in ((("hi", "revengine.notes"), {"today": "2026-12-26"}), (("#a " * 31, "revengine.notes"), {}), (("hi", "someone"), {}),
+                     (("hi", "revengine.notes"), {"when": "tomorrow"})):
         with pytest.raises(SystemExit):
             ship.ship(video, *args, box=tmp_path, **kw)

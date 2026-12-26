@@ -14,6 +14,12 @@ Fix a line's world by hand: `"scene": "ink_ear"` on its beat in `edits/x.json`.
 Add a world: a scene in `scenes/looks.html`, its ball positions in `CARRY` (`in` and `out`: x, y, radius, colour, in reel pixels), one line in `assets/scenes/looks.json`. Look at it with `python scripts/build_looks.py --sheet <name>`; check handovers with `node scripts/take_debug.mjs`.
 The one-take idea was studied from github.com/feitangyuan/onetake (noncommercial licence: never copy its code) and the `zahran-ui-motion` skill (hand over at matching shape and size, camera never stops, real shutter blur).
 
+## Long-form story scenes (for format-render)
+`scenes/stories/<story>.js` on `scenes/stories/kit.js`: one 16:9 scene per spoken line, never reused, same cast of characters, drawing style changes per shot.
+**One take here too (Shaurya, 2026-12-26): no cuts.** `LINKS` in the story file says how the camera leaves each scene: `in` (fly into a window, door, screen, painting), `out` (pull back: we were inside one), `with` (follow one thing both scenes have: her face, him, a circle). Coordinates are screen pixels at the join. Every scene except the last needs a link; pick an object that makes sense for the line.
+Look at every join: `python scripts/build_story.py <story> --joins DIR --take take.json`. Stills: `--sheet DIR`. Render: `--out ... --take take.json` (format-render writes take.json; the clips are slices of one move, so only changed scenes and their neighbours are redrawn).
+**End properly:** the last beat answers the hook's question out loud, then one short last line, then `outro` seconds of picture and music that finish the story (scenes get the shot's length as `draw(t, seconds)`). How the pieces fit: `format-render/README.md`.
+
 ## Music follows the story
 `vtuber/score.py`: a different recognisable track for the price part, the technical part and the answer. L's theme: put your own copy at `assets/music/themes/think.mp3` and every technical section uses it; until then a free track stands in. Free tracks are CC BY: the line from `score.credit()` must be in the caption. No old rock, no old classical.
 
