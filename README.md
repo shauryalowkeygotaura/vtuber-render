@@ -5,7 +5,7 @@ you record audio, the pipeline does all the acting.
 
 ```bash
 doppler run -p philosopher-pipeline -c dev -- python render.py take.m4a            # 1080x1920 mp4
-doppler run -p philosopher-pipeline -c dev -- python render.py take.m4a --alpha    # transparent webm for b-roll overlay
+doppler run -p philosopher-pipeline -c dev -- python render.py take.m4a --alpha    # transparent webm to lay over other footage
 python render.py take.m4a --no-llm                                                 # offline: lip sync + idle only
 python render.py take.m4a --avatar me.vrm                                          # your VRoid export
 python render.py take.m4a --still 2.5                                              # one PNG to check framing

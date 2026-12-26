@@ -1,8 +1,8 @@
 from vtuber import hookwriter as hw
 
 GOOD = {"shape": "which", "hook": "Which receptionist books more calls, the $500 one or mine?",
-        "question": "which one wins", "twist": "built for $0",
-        "script": "Which receptionist books more calls, the $500 one or mine? " + "word " * 70 + "comment ZERO and I'll send it.",
+        "question": "which one wins", "promise": "I'll show you at the end.", "answer": "Mine books more calls.", "twist": "built for $0",
+        "script": "Which receptionist books more calls, the $500 one or mine? I'll show you at the end. " + "word " * 70 + "end. Mine books more calls. Now comment ZERO and I'll send it.",
         "slug": "zero-dollar-receptionist"}
 
 
@@ -43,3 +43,14 @@ def test_queue_refuses_blank_gaps(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         hookwriter.queue({"slug": "x", "script": "It saves [blank] a month."})
     assert not list(tmp_path.iterdir())
+
+
+def test_promise_comes_early_and_the_reward_is_last():
+    vow = "Stay, the answer is at the end."
+    s = f"Who wins? {vow} Mine is free. " + "word " * 20 + "end. The free one books more. Comment ZERO and I'll send it."
+    assert hw.answer_problems("The free one books more.", s, vow) == []
+    for bad, why in (("", "no answer"), ("The free one", "full sentence"), ("Mine is free.", "last sentence"),
+                     ("Comment ZERO and I'll send it.", "CTA")):
+        assert why in hw.answer_problems(bad, s, vow)[0]
+    for missing in ("", "I promise something else.", "The free one books more."):
+        assert "no promise" in hw.answer_problems("The free one books more.", s, missing)[0]

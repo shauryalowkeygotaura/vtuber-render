@@ -24,6 +24,33 @@ def test_respell_never_drops_or_reorders_script_words():
     assert talk.respell([], "x") == []
 
 
+def test_shots_follow_the_written_sentences_not_the_misheard_ones():
+    heard = [{"start": 0, "end": 1, "text": "Grok listens.", "expression": "happy"}, {"start": 1, "end": 1.5, "text": "See where?", "expression": "sad"},
+             {"start": 1.5, "end": 3, "text": "Oh, waits.", "expression": "relaxed"}]
+    script = "Groq listens. Silero waits."
+    words = talk.respell(talk.words_from_beats(heard), script)
+    got = talk.by_sentence(heard, words, script)
+    assert [b["text"] for b in got] == ["Groq listens.", "Silero waits."]
+    assert got[1]["start"] == 1 and got[1]["end"] == 3 and got[1]["expression"] == "relaxed"
+    assert talk.by_sentence(heard, words[:-1], script) is heard
+
+
+def test_words_stay_inside_their_own_line_of_audio():
+    heard = [("Silero", 0.0, 1.0), ("waits.", 1.0, 3.0), ("Groq", 2.5, 3.2), ("decides.", 3.2, 4.0)]
+    got = talk.pin(heard, ["Silero waits.", "Groq decides."], [(0.0, 3.0), (3.0, 4.2)])
+    assert got[:2] == heard[:2] and got[2][1] == 3.0 and got[3][2] == pytest.approx(4.0)
+    assert all(a[2] <= b[1] + 1e-6 for a, b in zip(got, got[1:]))
+    assert talk.pin([], ["a b."], [(0, 1)]) == []
+
+
+def test_second_half_of_a_long_line_stays_marked():
+    from vtuber import director
+    long = [{"start": 0.0, "end": 9.0, "text": "one two three four, five six seven eight nine ten eleven twelve"}]
+    shots = director.direct(long, use_llm=False)
+    assert len(shots) == 1 or all(s.get("cont") for s in shots[1:])
+    assert len(shots) > 1
+
+
 def test_own_clip_is_fitted_and_bad_paths_fall_back(tmp_path):
     src = tmp_path / "wide.mp4"
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=640x360:r=25:d=2", str(src)], check=True)
@@ -34,22 +61,3 @@ def test_own_clip_is_fitted_and_bad_paths_fall_back(tmp_path):
     assert info.stdout.strip() == "1080,1920,30/1"
     assert compose.own_clip({**beat, "clip": "nope.mp4"}, tmp_path / "c") is None
     assert compose.own_clip({"start": 0, "end": 1}, tmp_path / "c") is None
-
-
-def test_small_avatar_never_sits_on_a_drawn_headline():
-    assert compose.card_spot("tiny_top", 6) == "under_left"
-    assert compose.card_spot("tiny_top", 7) == "under_right"
-    assert compose.card_spot("corner_left", 6) == "corner_left"
-
-
-def test_a_stalled_search_is_retried_then_reported_not_raised_raw(monkeypatch):
-    from vtuber import broll
-    calls = []
-
-    def stall(url):
-        calls.append(url)
-        raise TimeoutError("The read operation timed out")
-    monkeypatch.setattr(broll, "_get_once", stall)
-    with pytest.raises(RuntimeError, match="unreachable"):
-        broll._get("https://example.invalid")
-    assert len(calls) == 2

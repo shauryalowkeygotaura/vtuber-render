@@ -5,15 +5,31 @@
 - If an installed skill offers an "AI-video escape hatch" or image-model branch (e.g. pasteup section 6, hand-drawn-explainer-video-nikola's Flow/Nano Banana prompt mode), skip it and take the code path.
 - Voice: our own stack (Groq + Orpheus via paralang, or Shaurya's recording). Ignore skills' ElevenLabs/OpenAI TTS options.
 
-## Drawn b-roll on CI (`vtuber/styled.py`)
-The unattended path. Actions -> render -> `broll`: `mix` (default: Groq reads every line and picks stock vs drawn per shot, no quota; footage for story moments, drawn cards for numbers/verdicts/punchlines/CTAs; any shot whose Pexels clip fails the judge is drawn too; alternation only if Groq is down), `styled` (all drawn), `stock` (old behaviour). `style`: `papercut`, `sketch`, `auto` (one look per reel). Locally: `python reel.py --script x.txt --broll mix --style sketch`. Saved in the edit plan as `broll_mode` / `broll_style`.
-Groq only picks a 1-3 word headline + an icon name from `styled.ICONS`; all drawing is Python. New icon = add primitives to `ICONS` + a `KEYWORDS` row. New look = a `_render_<style>` + add to `STYLES`, bump `VERSION`.
+## One take, no b-roll, no word cards, no Blender (Shaurya, 2026-12-26)
+The whole reel is ONE shot. A ball leaves the circle one world ends on (sun, dial, eye, door) and becomes the circle the next world starts with; the camera follows it. Never a cut, never a fade. Never stock footage, never a word or icon as the background, never Blender scenes (rejected as unremarkable). Bar: the pixel-art `pause` and paper-collage `vox` scenes: every world a different drawing style.
+`python reel.py --script x.txt --background`:
+- `take` (default): `vtuber/take.py` plans it, `scenes/looks.html?scene=take` draws it (about 4 minutes for 30 s). Needs node and `vendor/`; without them it falls back to `scenes`.
+- `scenes`: one clip per line from `assets/scenes/`, with cuts. `explain`: word graphics, only when asked for. `none`: avatar only.
+Fix a line's world by hand: `"scene": "ink_ear"` on its beat in `edits/x.json`.
+Add a world: a scene in `scenes/looks.html`, its ball positions in `CARRY` (`in` and `out`: x, y, radius, colour, in reel pixels), one line in `assets/scenes/looks.json`. Look at it with `python scripts/build_looks.py --sheet <name>`; check handovers with `node scripts/take_debug.mjs`.
+The one-take idea was studied from github.com/feitangyuan/onetake (noncommercial licence: never copy its code) and the `zahran-ui-motion` skill (hand over at matching shape and size, camera never stops, real shutter blur).
 
-## Every look in one reel (`--broll all`)
-Takes turns: a shot's own `clip`, explainer graphics, Pexels stock, and papercut / sketch / anatomy cards. To put any skill's scene in a reel:
-1. `python reel.py --script x.txt --broll all --plan` writes `edits/x.json` with the shot times, then stops.
-2. Render the scenes: `scenes/scenes.html?scene=vox|stick|lyre|phone3d|pause` (9:16) or `sms|hull|layers|depth` (16:9) (channel-look engine; the command is in the file), `scenes/blender_scenes.py` (Blender 4.4), `scenes/demo/` (HyperFrames keyframes over a real demo clip). Keep the subject above y=1000: captions and the avatar sit below.
-3. Add `"clip": "scenes/out/vox.mp4"` (and `"clip_from"` seconds) to a beat, then `python reel.py --edit edits/x.json --broll all`.
+## Music follows the story
+`vtuber/score.py`: a different recognisable track for the price part, the technical part and the answer. L's theme: put your own copy at `assets/music/themes/think.mp3` and every technical section uses it; until then a free track stands in. Free tracks are CC BY: the line from `score.credit()` must be in the caption. No old rock, no old classical.
+
+## Say the stack right
+Copy it from `Vault/Resources/voice-stack.md`: Pipecat + Silero + Groq Whisper + Groq LLM + Deepgram Andromeda, edge-tts for Hindi and as the fallback. (Orpheus is the voice of our videos, not of the phone agent.) Never read it off the public voicezero README.
+
+## Finished reels
+`python scripts/ship.py output/x.mp4 --account revengine.notes --caption "..."` puts a reel in `Vault/Deliverables/instagram/revengine.notes/drafts/`. Muse posts only from `ready/`: add `--ready` only after Shaurya has watched that reel and said yes.
+
+## The hook: clip asks, answer comes last
+Order: a real clip (`--stitch`) is the question -> the avatar reacts to it and says the answer comes at the end -> what it normally costs (a real number, so the answer has something to beat) -> proof -> the answer, last thing before the CTA -> CTA. The clip keeps playing muted behind the avatar's first line. No question bar, no answer card. `hookwriter.answer_problems` and `review` enforce the order.
+
+## Your own scene or recording in a reel
+1. `python reel.py --script x.txt --plan` writes `edits/x.json` with the shot times, then stops.
+2. Render the scenes: `scenes/scenes.html?scene=vox|stick|lyre|phone3d|pause` (9:16) or `sms|hull|layers|depth` (16:9) (channel-look engine; the command is in the file), `scenes/demo/` (HyperFrames keyframes over a real demo clip). Keep the subject between y=220 and y=1000 (captions and avatar).
+3. Add `"clip": "scenes/out/vox.mp4"` (and `"clip_from"` seconds) to a beat, then `python reel.py --edit edits/x.json`.
 `hyperframes-keyframes` (global skill) = punch-ins, zooms and camera moves in HyperFrames. A scene that times out after 15 s usually has a JavaScript error.
 
 ## Style skills (`.claude/skills/`, installed by `python scripts/install_skills.py`)

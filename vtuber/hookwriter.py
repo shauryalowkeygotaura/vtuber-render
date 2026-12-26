@@ -9,6 +9,8 @@ His rules, from 80 transcribed reels (Deliverables/robertmckeaveney-hook-playboo
   2. The hook is a QUESTION the viewer wants answered (or a claim that forces one). A plain
      statement doesn't hold them. The payoff answers exactly that question.
   3. Open a loop early, close it late; pattern-break once in the middle.
+Shape: the clip (or the hook) asks, the next line promises the answer at the end, the proof builds toward it,
+and the answer is the LAST thing said before the comment line. All of it is checked (check + review).
 Our twist is always the same lens: a manhwa avatar with robot hands who builds AI tools for $0.
 
 The script lands in scripts/queue/<date>-<slug>.txt, which the daily CI render picks up.
@@ -61,9 +63,20 @@ Rules, from a creator who grew to a million followers:
 2. The hook (first sentence) must make the viewer ask a specific question they want answered:
    either it IS a question, or it is a claim so specific it forces one. Max 14 words.
    Use one of these shapes: {json.dumps(SHAPES)}.
-3. Open a loop in the hook, keep it open, pay it off near the end. One pattern break in the middle
-   ("wait", "but here's the thing", a quick self-correction).
-4. Spoken style, contractions, short sentences, Indian-English casual is fine. 70-110 words total.
+3. Build it in this order:
+   a. HOOK: opens ONE question the viewer can say back in under 8 words.
+   b. PROMISE: one short sentence, 4-14 words, saying the answer is coming at the end ("I'll tell you at the
+      end", "stay, the last line is the answer"), in your own words. Never hint at the real answer here.
+   c. THE NORMAL WAY: 1-2 short sentences right after the promise: what everyone else pays, waits or puts up
+      with, as a concrete number from FACTS. Without it the answer has nothing to beat ("zero dollars" only
+      lands after "a thousand minutes can cost you three hundred dollars"). No number in FACTS: say it plainly.
+   d. PROOF: 3-5 short sentences of what you built, tried or measured, each one getting closer. One pattern
+      break in here ("wait", a quick self-correction).
+   e. ANSWER, the reward: the LAST sentence before the CTA, 2-14 words. It answers the hook's question
+      directly and concretely: name the thing, the number or yes/no. Someone who heard only the hook and this
+      line would be satisfied. Never "it depends", never a tease. Nothing before it may give it away.
+   f. CTA (rule 5).
+4. Spoken style, contractions, short sentences, Indian-English casual is fine. 75-120 words total.
    No em dashes, no hashtags, no stage directions, no emojis.
 5. End with a comment CTA: 'comment <ONE WORD> and I'll send you <the thing>.'
 6. FACTS ONLY. Use only the tools, numbers and results in FACTS. Never invent a number, a tool,
@@ -73,7 +86,8 @@ Rules, from a creator who grew to a million followers:
    ("you think the risk is X, the bigger one is Y"), a CLOCK (what doing nothing costs per day or week),
    and PROOF they could see on screen. All four come from FACTS; no fact, drop that part.
 Reply JSON: {{"shape": "<shape key>", "hook": "<first sentence>", "question": "<the question the hook
-makes the viewer ask>", "twist": "<what's new vs the original>", "script": "<full script, hook first>",
+makes the viewer ask, max 8 words, ends with ?>", "promise": "<the PROMISE sentence, copied word for word>", "answer": "<the ANSWER sentence, copied word for word
+from the script>", "twist": "<what's new vs the original>", "script": "<full script, hook first>",
 "slug": "<3-5 word kebab-case title>"}}"""
 
 DASH = re.compile("[‒–—―]| - ")
@@ -114,6 +128,7 @@ def check(d: dict, facts: str = "") -> list[str]:
         probs.append(f"hook is {len(hook.split())} words, max 14")
     if not str(d.get("question", "")).strip():
         probs.append("no viewer question named: the hook must raise one")
+    probs += answer_problems(str(d.get("answer", "")), script, str(d.get("promise", "")))
     n = len(script.split())
     if not 60 <= n <= 125:
         probs.append(f"script is {n} words, want 70-110")
@@ -126,6 +141,29 @@ def check(d: dict, facts: str = "") -> list[str]:
     return probs
 
 
+def answer_problems(answer: str, script: str, promise: str = "") -> list[str]:
+    """The promise comes early, the answer is one whole spoken sentence and the last one before the CTA."""
+    norm = lambda s: re.sub(r"[^a-z0-9$ ]", "", s.lower()).strip()  # noqa: E731
+    lines = [norm(s) for s in re.split(r"(?<=[.!?])\s+", script.strip())]
+    want, vow = norm(answer), norm(promise)
+    if not want:
+        return ["no answer named: copy the one sentence that answers the hook's question"]
+    if want not in lines:
+        return ["answer must be one full sentence copied word for word from the script"]
+    if want.startswith("comment ") or answer.rstrip("\"'").endswith("?"):
+        return ["the answer can't be the CTA or a question"]
+    probs = []
+    at = lines.index(want)
+    cta = next((i for i, s in enumerate(lines) if re.search(r"\bcomment\b", s) and i > 0), len(lines))
+    if at != cta - 1:
+        probs.append("the answer must be the last sentence before the comment line: keep the reward for the end")
+    if len(want.split()) > 16:
+        probs.append("the answer sentence is too long: 2-14 plain words")
+    if vow not in lines[1:4]:
+        probs.append("no promise: right after the hook, one full sentence must say the answer comes at the end")
+    return probs
+
+
 def claims(script: str) -> str:
     """The script without its questions and its comment CTA. Neither is a claim, but the model kept
     flagging them although told not to, and good drafts died on it (5 of 7 test drafts, 2026-12-20)."""
@@ -134,10 +172,11 @@ def claims(script: str) -> str:
                     and not re.search(r"\bcomment\s+[\"']?\w+[\"']?,?\s+(?:and|below|to)\b", s, re.I))
 
 
-def invented(script: str, facts: str) -> list[str]:
-    """Claims about the builder (events, clients, tools, results) that FACTS doesn't support.
-    The number check misses these: the 2026-12-03 draft made up 'a call from a clinic in Delhi'."""
-    script = claims(script)
+def review(d: dict, facts: str) -> list[str]:
+    """What only a reader can judge, in one call: claims about the builder (events, clients, tools, results)
+    that FACTS doesn't support (the 2026-12-03 draft made up 'a call from a clinic in Delhi'), and whether
+    the answer line really answers the hook."""
+    script = claims(str(d.get("script", "")))
     if not script:
         return []
     from vtuber import groq_pool  # noqa: PLC0415
@@ -145,13 +184,22 @@ def invented(script: str, facts: str) -> list[str]:
                        require_content=True, messages=[{"role": "user", "content": (
                            f"FACTS:\n{facts or '(none)'}\n\nSCRIPT:\n{script}\n\nList every statement in SCRIPT about "
                            "what the speaker built, did, used, earned, or who their clients are, that FACTS does not "
-                           "state or directly imply. Opinions, questions and the CTA are fine. "
-                           'Reply JSON: {"invented": ["short quote", ...]}')}])
+                           "state or directly imply. Opinions, questions and the CTA are fine.\n\n"
+                           f"Then judge the payoff. A viewer hears this hook: \"{d.get('hook', '')}\" and wonders: "
+                           f"\"{d.get('question', '')}\" Later they hear: \"{d.get('answer', '')}\" Is their question "
+                           "answered directly and concretely by that line alone (a name, a number, yes/no, a clear "
+                           "reason), not dodged or teased? "
+                           'Reply JSON: {"invented": ["short quote", ...], "answered": true|false, '
+                           '"why": "<if false, what is missing, max 15 words>"}')}])
     try:
-        out = json.loads(r.choices[0].message.content).get("invented") or []
-    except (ValueError, AttributeError):
+        got = json.loads(r.choices[0].message.content)
+        made = [str(x)[:80] for x in got.get("invented") or [] if str(x).strip()][:5]
+    except (ValueError, AttributeError, TypeError):
         return []
-    return [str(x)[:80] for x in out if str(x).strip()][:5]
+    probs = ["invented, not in FACTS (remove or rephrase as opinion): " + "; ".join(made)] if made else []
+    if got.get("answered") is False:
+        probs.append(f"the answer line doesn't answer the hook's question: {str(got.get('why', ''))[:120]}")
+    return probs
 
 
 def write(topic: str, ref: str = "", facts: str = "", tries: int = 4, stitched: bool = False,
@@ -166,7 +214,7 @@ def write(topic: str, ref: str = "", facts: str = "", tries: int = 4, stitched: 
         user += ("\nSTITCH: the viewer has JUST heard a real person in a viral clip say: \"" + ref + "\"\n"
                  "shape must be 'stitch'. Your hook replies to THAT exact claim: reuse its key word and "
                  "contradict or extend it with something concrete from FACTS. The whole script stays on that "
-                 "claim and ends by settling it. Do not repeat the clip word for word.")
+                 "claim and ends by settling it. The very next sentence is the PROMISE. Do not repeat the clip word for word.")
     if previous:
         user += "\nHooks already used (yours must be different in wording AND structure):\n- " + "\n- ".join(previous)
     user += "\nNever open with stock phrases like: " + ", ".join(STALE_OPENERS) + "."
@@ -186,14 +234,14 @@ def write(topic: str, ref: str = "", facts: str = "", tries: int = 4, stitched: 
             probs = probs or ["the model's reply was not valid JSON"]   # Groq refused its own output: ask again
             continue
         last = json.loads(resp.choices[0].message.content)
-        for k in ("hook", "script"):   # typography is mechanical: fix it here, don't spend a retry on it
+        for k in ("hook", "script", "promise", "answer"):   # typography is mechanical: fix it here, don't spend a retry on it
             if isinstance(last.get(k), str):   # Orpheus refuses non-ASCII like U+2011 ("zero‑cost" killed run 47323217442)
                 last[k] = re.sub(r"\s*,\s*,", ",", DASH.sub(", ", last[k].translate(TYPO)))
         probs = check(last, facts)
         if (why := stale(str(last.get("hook", "")), previous)):
             probs.append("hook not fresh: " + why)
-        if not probs and (made := invented(str(last.get("script", "")), facts)):
-            probs.append("invented, not in FACTS (remove or rephrase as opinion): " + "; ".join(made))
+        if not probs:
+            probs = review(last, facts)
         if not probs:
             return last
         msgs += [{"role": "assistant", "content": json.dumps(last)},
@@ -257,7 +305,7 @@ def main() -> int:
     d = write(a.topic, ref, a.facts, stitched=stitched, previous=hookhunt.used_hooks())
     if stitched and d.get("shape") != "stitch":
         d["shape"] = "stitch"
-    print(f"shape: {d['shape']}\nhook: {d['hook']}\nviewer asks: {d['question']}\ntwist: {d['twist']}\n\n{d['script']}")
+    print(f"shape: {d['shape']}\nhook: {d['hook']}\nviewer asks: {d['question']}\npromise: {d.get('promise')}\nanswer: {d['answer']}\ntwist: {d['twist']}\n\n{d['script']}")
     if not a.print:
         p = queue(d)
         if stitched:   # CI can't download from YouTube/IG: ship the trimmed clip via the private repo

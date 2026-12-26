@@ -294,6 +294,9 @@ def plan(edit: dict, seed: int | None = None) -> list[dict]:
                  or CAMERA_SFX.get(b.get("camera", "none")) or "none")
         b["sfx"] = s
         out.append(b)
+    if edit.get("background") == "take":   # no entrances to score: the sound is the ball travelling
+        for i, b in enumerate(out):
+            b["sfx"] = "none" if b.get("cont") or i == 0 else ("soft_whoosh", "whoosh")[i % 2]
     # movement sounds: one every 0.9 s at most, and they step aside for meaning sounds
     cue_times = [t for b in out for _, t in b["cues"]]
     last = -9.0
@@ -387,6 +390,10 @@ def resolve_music(edit: dict, beats: list[dict]) -> tuple[Path | None, float]:
     if not m:
         return None, 0.0
     gain = float(m.get("gain_db", -3))   # -17 left the ducked bed ~25 dB under the voice: inaudible (2026-11-26)
+    if m.get("mood", "auto") == "auto" and not m.get("file"):   # one track per section, when the themes are here
+        from vtuber import score
+        if bed := score.bed(beats, Path(edit["audio"]).parent):
+            return bed, gain
     if m.get("file"):
         p = Path(m["file"])
         return (p if p.is_file() else None), gain

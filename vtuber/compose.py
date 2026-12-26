@@ -1,4 +1,4 @@
-"""compose.py -- render an edit.json: b-roll + puppet + moves (+ optional audio).
+"""compose.py -- render an edit.json: a cinematic scene per line + puppet + moves (+ optional audio).
 
 edit.json (written by the director, editable by hand):
 {
@@ -7,11 +7,12 @@ edit.json (written by the director, editable by hand):
   "beats": [
     {"start": 0.0, "end": 2.2, "text": "...", "emotion": "happy", "talk": [0..1 per frame] (optional),
      "spot": "center_big", "enter": "drop_from_sky", "camera": "zoom_punch",
-     "arms": "wave", "broll": "neon city night",
+     "arms": "wave",
      "vfx": "chipmunk", "mfx": "drop", "sfx": "boing",      (optional, see soundtrack.py)
-     "clip": "scenes/out/x.mp4", "clip_from": 2.0}          (optional: a ready-made clip as this shot's b-roll)
+     "clip": "scenes/out/x.mp4", "clip_from": 2.0}          (optional: this shot's own clip instead of a scene)
   ],
   "music": {"mood": "funky" | "auto", "file": null, "gain_db": -17} | null,
+  "background": "scenes" | "explain" | "none",   (a cinematic scene per line, a drawn graphic, or the avatar alone)
   "soundtrack": true      (false = dry voice only)
 }
 Unknown names fall back to safe defaults, so a hand edit can never crash a render.
@@ -23,12 +24,13 @@ import json
 import math
 import subprocess
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 import cv2
 import numpy as np
 
-from vtuber import broll, moves, styled
+from vtuber import moves
 from vtuber.mechhand import TOOLS
 from vtuber.avatar import Rig
 from vtuber.puppet import Puppet
@@ -37,6 +39,7 @@ W, H, FPS = moves.W, moves.H, 30
 TAIL_HOLD = 1.5   # seconds the last frame is held when a soundtrack is mixed in (reverb tail + music fade)
 FEET = (390.0, 1335.0)     # body centre x and feet y in rig-base.png
 EMOTIONS = tuple(Rig.LOOKS)
+GLIDE = 0.42   # seconds the avatar takes to move to the next spot in a one-take reel
 
 
 def _m(tx=0.0, ty=0.0, rot=0.0, sx=1.0, sy=1.0):
@@ -61,7 +64,7 @@ def clean(beat: dict) -> dict:
     return b
 
 
-class BrollReader:
+class ClipReader:
     def __init__(self, path: Path | None):
         self.cap = cv2.VideoCapture(str(path)) if path else None
         self.last = None
@@ -100,11 +103,10 @@ def _caption(frame: np.ndarray, text: str, pop: float) -> np.ndarray:
 RIM = (236, 246, 255)   # BGR, cool white
 
 
-def _rim(canvas: np.ndarray, layer: np.ndarray, px: int = 7):
-    """Comic sticker edge + soft glow behind the avatar so it reads on any b-roll.
-    layer is premultiplied BGRA (puppet.render output). The outline is built at half
+def _rim(canvas: np.ndarray, layer: np.ndarray, a: np.ndarray, px: int = 7):
+    """Comic sticker edge + soft glow behind the avatar so it reads on any background.
+    layer + a = premultiplied BGR and its alpha (puppet.draw output). The outline is built at half
     resolution and the glow at 1/4 (full-res morphology cost ~700 ms a frame)."""
-    a = layer[..., 3]
     ys, xs = np.nonzero(a[::4, ::4] > 8)
     if not len(ys):
         return
@@ -120,13 +122,12 @@ def _rim(canvas: np.ndarray, layer: np.ndarray, px: int = 7):
     rim = cv2.max(edge, (glow.astype(np.float32) * 0.55).astype(np.uint8))
     rim = cv2.resize(rim, (w, h), interpolation=cv2.INTER_LINEAR).astype(np.float32) * (1 / 255.0)
     roi = canvas[y0:y1, x0:x1]
-    rgb = np.ascontiguousarray(roi[..., :3])
-    r3 = cv2.merge([rim, rim, rim])
-    rgb = cv2.add(cv2.multiply(rgb, 1 - r3), r3 * np.asarray(RIM, np.float32))
-    la = layer[y0:y1, x0:x1, 3] * (1 / 255.0)
-    rgb = cv2.add(cv2.multiply(rgb, cv2.merge([1 - la, 1 - la, 1 - la])),
-                  np.ascontiguousarray(layer[y0:y1, x0:x1, :3]))
-    roi[..., :3] = rgb
+    inv = 1 - rim
+    cv2.multiply(roi, cv2.merge([inv, inv, inv]), dst=roi)
+    cv2.add(roi, cv2.merge([rim * np.float32(c) for c in RIM]), dst=roi)
+    inv = 1 - sub * (1 / 255.0)
+    cv2.multiply(roi, cv2.merge([inv, inv, inv]), dst=roi)
+    cv2.add(roi, layer[y0:y1, x0:x1], dst=roi)
 
 
 def _puff(canvas: np.ndarray, p: Puppet, pose: dict, root: np.ndarray, side: str, u: float):
@@ -142,10 +143,10 @@ def _puff(canvas: np.ndarray, p: Puppet, pose: dict, root: np.ndarray, side: str
         r = (18 + 70 * k) * s * (0.8 + 0.4 * ((j * 37) % 5) / 5)
         cx, cy = int(c[0] + math.cos(ang) * r), int(c[1] + math.sin(ang) * r)
         rad = max(2, int((26 - 10 * k) * s))
-        layer = canvas[..., :3].copy()
+        layer = canvas.copy()
         cv2.circle(layer, (cx, cy), rad, (245, 245, 250), -1, cv2.LINE_AA)
         cv2.circle(layer, (cx, cy), rad, (40, 36, 44), max(1, int(2 * s)), cv2.LINE_AA)
-        canvas[..., :3] = canvas[..., :3] * (1 - alpha) + layer * alpha
+        canvas[...] = canvas * (1 - alpha) + layer * alpha
 
 
 RIG = Path(__file__).resolve().parent.parent / "assets/avatar/rig-base.png"
@@ -159,13 +160,16 @@ def _frames(edit: dict, beats: list[dict], clips: list, i0: int, i1: int, out: P
         _P = Puppet.build(RIG)
     p = _P
     seed = int(edit.get("seed", 7))
+    one_take = edit.get("background") == "take"
     caps = edit.get("captions") or []
     mtrack, wtrack = edit.get("mouth") or [], edit.get("widen") or []
-    readers: dict[int, BrollReader] = {}
+    readers: dict[int, ClipReader] = {}
     ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}",
                            "-framerate", str(FPS), "-i", "-", "-c:v", "libx264", "-crf", "18", "-preset", "veryfast",
                            "-pix_fmt", "yuv420p", str(out)], stdin=subprocess.PIPE)
     bi = 0
+    canvas, warped = np.empty((H, W, 3), np.float32), np.empty((H, W, 3), np.float32)   # reused every frame
+    layer, alpha = np.empty((H, W, 3), np.float32), np.empty((H, W), np.float32)
     for i in range(i0, i1):
         t = i / FPS
         while bi < len(beats) - 1 and t >= beats[bi]["end"]:
@@ -175,21 +179,30 @@ def _frames(edit: dict, beats: list[dict], clips: list, i0: int, i1: int, out: P
         if bi not in readers:  # open this beat's clip at the right frame for this segment
             src = clips[bi]   # a path, or (path, offset s) when a split line shares one graphic
             path, off = src if isinstance(src, tuple) else (src, 0.0)
-            readers[bi] = BrollReader(path)
+            readers[bi] = ClipReader(path)
             if readers[bi].cap is not None:
                 readers[bi].cap.set(cv2.CAP_PROP_POS_FRAMES, int((u + off) * FPS))
         rng = np.random.default_rng(seed * 1000 + bi)
 
-        canvas = np.zeros((H, W, 4), np.float32)
-        canvas[..., :3] = readers[bi].frame()
-        canvas[..., 3] = 255
+        canvas[...] = readers[bi].frame()
         scale, sx_, fy = moves.SPOTS[b["spot"]]
+        glide = moves.smooth(u / GLIDE) if one_take and bi else 1.0
+        if glide < 1:   # one take: he hops across to the next spot, never jumps there
+            s0, x0, y0 = moves.SPOTS[beats[bi - 1]["spot"]]
+            hop = math.sin(glide * math.pi) * 90 * (x0 != sx_)
+            scale, sx_, fy = s0 + (scale - s0) * glide, x0 + (sx_ - x0) * glide, y0 + (fy - y0) * glide - hop
         dx, dy, rot, qx, qy = moves.enter(b["enter"], u, rng)
         breathe = 1 + 0.012 * math.sin(t * 3.1)
         bob = 10 * math.sin(t * 4.4)
         root = _m(sx_ + dx, fy + dy + bob, rot + 1.5 * math.sin(t * 1.7), scale * qx, scale * qy * breathe) @ \
             _m(-FEET[0], -FEET[1])
         pose = moves.arms(b["arms"], u)
+        if glide < 1:   # the arms leave from where the last line left them
+            prev = moves.arms(beats[bi - 1]["arms"], beats[bi]["start"] - beats[bi - 1]["start"] + u)
+            for k_ in set(prev) | set(pose):
+                a_, b_ = prev.get(k_, 0.0), pose.get(k_, 0.0)
+                if isinstance(a_, (int, float)) and isinstance(b_, (int, float)):
+                    pose[k_] = a_ + (b_ - a_) * glide
         pose["head"] = pose.get("head", 0) + 4 * math.sin(t * 2.3)
         side = None
         if b["hand"] != "none":   # tool swap: pops onto the free arm with a smoke puff
@@ -207,8 +220,10 @@ def _frames(edit: dict, beats: list[dict], clips: list, i0: int, i1: int, out: P
         widen = float(wtrack[i]) if i < len(wtrack) else 0.0
         face = {"emotion": b["emotion"], "t": t, "open_": min(1.0, mouth), "widen": widen,
                 "blink": 1.0 if (t % 3.1) < 0.09 else 0.0}
-        layer = p.render(pose, root, (W, H), face)
-        _rim(canvas, layer)
+        layer.fill(0)
+        alpha.fill(0)
+        p.draw(pose, root, layer, alpha, face)
+        _rim(canvas, layer, alpha)
         if side and u < 0.4:
             _puff(canvas, p, pose, root, side, u)
         cdx, cdy, z, crot = moves.camera(b["camera"], u, seed * 7919 + bi)
@@ -216,8 +231,9 @@ def _frames(edit: dict, beats: list[dict], clips: list, i0: int, i1: int, out: P
             M = cv2.getRotationMatrix2D((W / 2, H / 2), crot, z)
             M[0, 2] += cdx
             M[1, 2] += cdy
-            canvas = cv2.warpAffine(canvas, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
-        frame = canvas[..., :3].clip(0, 255).astype(np.uint8)
+            cv2.warpAffine(canvas, M, (W, H), dst=warped, flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+            canvas, warped = warped, canvas
+        frame = np.clip(canvas, 0, 255, out=canvas).astype(np.uint8)
         cap = next((c for c in caps if c["start"] - 0.02 <= t <= c["end"] + 0.12), None)
         if cap:
             frame = _caption(frame, cap["text"], min(1.0, (t - cap["start"]) * 8 + 0.6))
@@ -228,7 +244,7 @@ def _frames(edit: dict, beats: list[dict], clips: list, i0: int, i1: int, out: P
     return out
 
 
-# A worker holds a puppet, decoded b-roll and an ffmpeg encoder. The old
+# A worker holds a puppet, decoded clips and an ffmpeg encoder. The old
 # comment said ~0.6 GB, but 6 workers + a Claude session OOM-killed the
 # reel-v5 render on this 15 GB laptop (2026-10-31), so size the pool from
 # memory that is actually FREE, not from core count (18 cores said 6).
@@ -249,15 +265,10 @@ def default_workers(free_gb: float | None = None, cpus: int | None = None) -> in
     return max(1, min(6, cpus // 3, by_mem))
 
 
-LOOKS = ("papercut", "sketch", "anatomy")   # broll_mode "all" takes turns through every drawn look
+CLIPS = Path(__file__).resolve().parent.parent / "assets" / "clips"   # fitted own clips, cached
 
 
-def card_spot(spot: str | None, i: int) -> str | None:
-    """The small top spot lands on a drawn card's headline: stand under the card instead."""
-    return spot if spot != "tiny_top" else ("under_left" if i % 2 == 0 else "under_right")
-
-
-def own_clip(b: dict, cache: Path = styled.CACHE) -> Path | None:
+def own_clip(b: dict, cache: Path = CLIPS) -> Path | None:
     """A shot's own clip (a skill's scene, a product demo, a screen recording), fitted to the reel:
     30 fps, 1080x1920, and a wide clip sits whole on a blurred copy of itself instead of being cropped."""
     if not b.get("clip"):
@@ -265,7 +276,7 @@ def own_clip(b: dict, cache: Path = styled.CACHE) -> Path | None:
     src = Path(b["clip"])
     src = src if src.is_absolute() else Path(__file__).resolve().parent.parent / src
     if not src.is_file():
-        print(f"  clip not found, using normal b-roll: {src}", file=sys.stderr)
+        print(f"  clip not found, using a scene: {src}", file=sys.stderr)
         return None
     start, secs = max(0.0, float(b.get("clip_from") or 0)), b["end"] - b["start"] + 0.2
     st = src.stat()
@@ -282,130 +293,126 @@ def own_clip(b: dict, cache: Path = styled.CACHE) -> Path | None:
                         "-filter_complex", vf, "-map", "[v]", "-an", "-c:v", "libx264", "-crf", "17",
                         "-preset", "veryfast", str(tmp)], capture_output=True, text=True)
     if r.returncode != 0:
-        print(f"  clip failed, using normal b-roll: {r.stderr[-200:]}", file=sys.stderr)
+        print(f"  clip failed, using a scene: {r.stderr[-200:]}", file=sys.stderr)
         return None
     tmp.replace(out)
     return out
 
 
-def _explain(beats: list[dict], script: str = "", only: set[int] | None = None) -> list:
-    """`only`: just these beats (broll_mode "all" mixes graphics with the other kinds). One explainer graphic per spoken LINE (a split long line shares its graphic), the avatar moved under
-    the panel, alternating sides so consecutive lines never look the same. Returns (clip, offset) per beat."""
-    from vtuber import explainer
+def _lines(beats: list[dict], skip: set[int]) -> list[list[int]]:
+    """Shots grouped by spoken line: a split long line keeps one picture. `skip`: shots with their own clip."""
     groups: list[list[int]] = []
     for i, b in enumerate(beats):
-        if only is not None and i not in only:
+        if i in skip:
             continue
         if b.get("cont") and groups and groups[-1][-1] == i - 1:
             groups[-1].append(i)
         else:
             groups.append([i])
+    return groups
+
+
+def _backdrops(kind: str, beats: list[dict], script: str, skip: set[int], pool) -> list:
+    """One picture per spoken line, the avatar moved under it, alternating sides so neighbours never look the same.
+    kind "scenes": a cinematic scene acting the line out (scenes.py). "explain": a drawn graphic (explainer.py).
+    Returns (clip, offset) per beat."""
+    groups = _lines(beats, skip)
+    if not groups:
+        return [None] * len(beats)
     lines = [" ".join(dict.fromkeys(beats[k].get("text", "") for k in g)) for g in groups]
-    specs = explainer.plan(lines, script)
+    spans = [beats[g[-1]]["end"] - beats[g[0]]["start"] for g in groups]
+    if kind == "scenes":
+        from vtuber import scenes
+        names = scenes.cast(lines, script)
+        jobs = [pool.submit(scenes.fit, n, sec) for n, sec in zip(names, spans)]
+    else:
+        from vtuber import explainer
+        specs = explainer.plan(lines, script)
+        names = [sp["type"] for sp in specs]
+        jobs = [pool.submit(explainer.render, sp, sec + 0.25, gi) for gi, (sp, sec) in enumerate(zip(specs, spans))]
     clips: list = [None] * len(beats)
-    for gi, (g, sp) in enumerate(zip(groups, specs)):
-        t0, t1 = beats[g[0]]["start"], beats[g[-1]]["end"]
+    for gi, (g, job) in enumerate(zip(groups, jobs)):
         try:
-            path = explainer.render(sp, t1 - t0 + 0.25, hue=gi)
+            path = job.result()
         except RuntimeError as e:
-            print(f"  explainer failed, line {gi}: {e}", file=sys.stderr)
+            print(f"  background failed, line {gi}: {e}", file=sys.stderr)
             continue
         for k in g:
-            clips[k] = (path, beats[k]["start"] - t0)
-            beats[k]["spot"] = "under_left" if gi % 2 == 0 else "under_right"
-    print(f"  explain: {len(groups)} graphics: " + ", ".join(sp["type"] for sp in specs))
+            clips[k] = (path, beats[k]["start"] - beats[g[0]]["start"])
+            if not beats[k].get("keep_spot"):
+                beats[k]["spot"] = "under_left" if gi % 2 == 0 else "under_right"
+                if beats[k].get("enter") == "drop_from_sky":   # falling in would cover the picture as it plays
+                    beats[k]["enter"] = "peek_from_bottom" if gi % 2 == 0 else "slide_in_right"
+    print(f"  {kind}: " + ", ".join(names))
     return clips
 
 
-def render(edit: dict, out: Path, puppet: Puppet | None = None, use_broll: bool = True,
-           workers: int | None = None) -> Path:
-    """Fetch b-roll once, render the frames in parallel segments, then join + add audio."""
-    import os
+def _take(edit: dict, beats: list[dict], workers: int) -> list:
+    """The reel as one shot (take.py). The avatar stays in frame and hops from side to side."""
+    from vtuber import scenes, take
+    groups = _lines(beats, set())
+    clip = edit.get("take_clip")
+    lines = [" ".join(dict.fromkeys(beats[k].get("text", "") for k in g)) for g in groups]
+    fixed = [next((beats[k]["scene"] for k in g if beats[k].get("scene")), None) for g in groups]
+    if clip:
+        fixed[0] = "clip"
+    todo = [i for i, f in enumerate(fixed) if not f]
+    if todo:
+        pool = {n: d for n, d in scenes.looks().items() if n not in fixed}
+        for i, n in zip(todo, scenes.cast([lines[i] for i in todo], edit.get("script", ""), pool,
+                                             hold=todo == list(range(todo[0], len(groups))))):
+            fixed[i] = n
+    spans = [(beats[g[0]]["start"], beats[g[-1]]["end"]) for g in groups]
+    p = take.plan(fixed, spans, edit.get("captions") or [])
+    print("  one take: " + " ".join(f"{'-' + s['via'] + '-> ' if s['via'] else ''}{s['name']}" for s in p["scenes"]))
+    path = take.render(p, Path(clip["path"]) if clip else None, float(clip["cut"]) if clip else 0.0, workers)
+    side, last = 0, None
+    for gi, g in enumerate(groups):
+        if last is not None and fixed[gi] != last:
+            side ^= 1
+        last = fixed[gi]
+        for k in g:
+            beats[k]["spot"] = "under_left" if side == 0 else "under_right"
+            beats[k]["camera"], beats[k]["hand"] = "none", "none"
+            beats[k]["enter"] = "peek_from_bottom" if k == 0 else "none"
+    return [(path, b["start"]) for b in beats]
+
+
+def render(edit: dict, out: Path, workers: int | None = None) -> Path:
+    """Get a picture per line, render the frames in parallel segments, then join + add audio."""
     import time
     from concurrent.futures import ProcessPoolExecutor
 
     t0 = time.time()
     beats = [clean(b) for b in edit["beats"]]
-    used: set[str] = set()
-    clips: list = []
-    # b-roll mode lives in the plan so `--edit` re-renders keep it: stock | styled | mix (Groq decides per shot)
-    mode = edit.get("broll_mode", "stock")
-    if mode == "none":   # saved by `reel.py --broll none`: an --edit re-render stays avatar-only
-        use_broll = False
-    explain = mode == "explain"   # every line gets an explainer graphic instead of b-roll (vtuber/explainer.py)
-    if explain:
-        use_broll = False
-    everything = mode == "all"   # every look we have: own clips, graphics, stock, and all drawn styles in turn
-    if everything:
-        mode = "mix"
-    mode = mode if mode in styled.MODES else "stock"
-    own = {i: c for i, b in enumerate(beats) if use_broll and (c := own_clip(b))}
-    graphics: list = [None] * len(beats)
-    if everything and use_broll:
-        free = [i for i, b in enumerate(beats) if i not in own]
-        turn = set(free[2::3])   # a graphic every third free shot
-        turn |= {i for i in free if beats[i].get("cont") and i - 1 in turn}
-        if turn:
-            graphics = _explain(beats, edit.get("script", ""), turn)
-    look = styled.choose_style(edit.get("broll_style", "auto"),
-                               " ".join(b.get("text", "") for b in beats[:2]))
-    specs: dict[int, dict] = {}
-    if mode == "mix" and use_broll:   # Groq reads every line and calls stock vs drawn per shot
-        planned = styled.plan([b.get("text", "") for b in beats], decide=True)
-        specs = dict(enumerate(planned))
-        drawn = styled.decide(beats, planned)
-        if everything:   # the closing ask reads better on a card than over generic footage
-            drawn = set(drawn) | {len(beats) - 1}
-        print(f"  mix: Groq chose drawn for shots {sorted(drawn)}, stock for the rest")
-    else:
-        drawn = styled.pick(beats, mode) if use_broll else set()
-
-    looks_used: list[str] = []
-
-    def draw(i: int) -> Path | None:
-        if i not in specs:   # plan lazily: one Groq call for every shot that needs a card
-            todo = sorted(k for k in set(drawn) | {i} if k not in specs)
-            for k, s_ in zip(todo, styled.plan([beats[k].get("text", "") for k in todo])):
-                specs[k] = s_
-        style = LOOKS[len(looks_used) % len(LOOKS)] if everything else look
-        looks_used.append(style)
-        try:
-            return styled.render(style, specs[i], beats[i]["end"] - beats[i]["start"] + 0.2,
-                                 seed=edit.get("seed", 7) + i)
-        except RuntimeError as e:
-            print(f"  styled failed, shot {i}: {e}", file=sys.stderr)
-            return None
-
-    for i, b in enumerate(beats):
-        clip = own.get(i) or graphics[i]
-        if i in own and not b.get("keep_spot"):   # the scene is the point: avatar small, under it
-            b["spot"] = "under_left" if i % 2 == 0 else "under_right"
-        if clip is None and i in drawn:
-            clip = draw(i)
-        if clip is None and use_broll and b.get("broll"):
-            try:
-                clip = broll.fetch(b["broll"], b["end"] - b["start"] + 0.2, used, line=b.get("text", ""),
-                                   neutral=mode == "stock")
-            except RuntimeError as e:
-                print(f"  broll off: {e}", file=sys.stderr)
-                use_broll = mode != "stock"   # no Pexels key: mix still draws its scenes
-        if clip is None and use_broll and mode == "mix" and i not in drawn:   # --broll none means none
-            clip = draw(i)   # stock had nothing on-topic (or no key): a drawn card beats a generic clip
-        if isinstance(clip, Path) and clip.name.startswith("drawn_"):
-            b["spot"] = card_spot(b.get("spot"), i)
-        clips.append(clip)
-    if explain:
-        clips = _explain(beats, edit.get("script", ""))
-    print(f"  b-roll ready in {time.time() - t0:.0f}s ({mode}, {look}, "
-          f"{sum(1 for c in clips if c and not isinstance(c, tuple) and Path(c).name.startswith('drawn_'))}"
-          f"/{len(clips)} drawn{', explain' if explain else ''}, {len(own)} own clips, {sum(g is not None for g in graphics)} graphics)")
-    n = int(round(beats[-1]["end"] * FPS))
+    # Old plans' stock/mix/styled, and anything unknown, get scenes.
+    kind = edit.get("background", "none" if edit.get("broll_mode") == "none" else "scenes")
+    kind = kind if kind in ("take", "scenes", "explain", "none") else "scenes"
+    if kind == "take":
+        from vtuber import take
+        if not take.ready():
+            print("  no node or drawing engine here: cutting between scenes instead of one take", file=sys.stderr)
+            kind = "scenes"
+    edit = {**edit, "background": kind}
+    own = {i: c for i, b in enumerate(beats) if kind not in ("none", "take") and (c := own_clip(b))}
     workers = workers or default_workers()
+    # one take: the last world keeps moving through the music's tail, instead of a frozen frame
+    n = int(round((beats[-1]["end"] + (TAIL_HOLD if kind == "take" else 0.0)) * FPS))
     seg_dir = out.parent / f".{out.stem}_segs"
     seg_dir.mkdir(exist_ok=True)
     bounds = [round(n * k / workers) for k in range(workers + 1)]
     segs = [seg_dir / f"seg{k:02d}.mp4" for k in range(workers)]
     with ProcessPoolExecutor(max_workers=workers) as ex:
+        clips: list = [None] * len(beats)
+        if kind == "take":
+            clips = _take(edit, beats, min(3, workers))
+        elif kind != "none":
+            clips = _backdrops(kind, beats, edit.get("script", ""), set(own), ex)
+        for i, clip in own.items():
+            clips[i] = clip
+            if not beats[i].get("keep_spot"):   # the scene is the point: avatar small, under it
+                beats[i]["spot"] = "under_left" if i % 2 == 0 else "under_right"
+        print(f"  backgrounds ready in {time.time() - t0:.0f}s ({len(own)} own clips)")
         futs = [ex.submit(_frames, edit, beats, clips, bounds[k], bounds[k + 1], segs[k]) for k in range(workers)]
         for f in futs:
             f.result()
@@ -418,7 +425,7 @@ def render(edit: dict, out: Path, puppet: Puppet | None = None, use_broll: bool 
     if audio and edit.get("soundtrack", True):   # music + voice FX + move SFX (vtuber/soundtrack.py)
         from vtuber import soundtrack
         mixed = soundtrack.build(edit, out.with_suffix(".mix.wav"))
-        hold = TAIL_HOLD if mixed != Path(audio) else 0.0
+        hold = TAIL_HOLD if mixed != Path(audio) and kind != "take" else 0.0
         audio = mixed
     if audio:
         cmd += ["-i", str(audio), "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "192k"]

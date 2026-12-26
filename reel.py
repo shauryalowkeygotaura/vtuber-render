@@ -1,14 +1,12 @@
-"""reel.py -- script in, finished avatar reel out (voice, lip sync, director, b-roll, captions).
+"""reel.py -- script in, finished avatar reel out (voice, lip sync, director, scenes, captions).
 
-    doppler run -p creative-studio -c dev -- doppler run -p philosopher-pipeline -c dev -- \
-        python reel.py --script scripts/dashboard-not-broken.txt
+    doppler run -p philosopher-pipeline -c dev -- python reel.py --script scripts/dashboard-not-broken.txt
 
   1. voice      Groq Orpheus (default, --voice troy) or --tts edge; --audio uses a real take instead
   2. beats      performance.direct: Whisper + Groq emotion per sentence
-  3. director   Groq picks spot / entrance / camera / arms / emotion / b-roll per shot
+  3. director   Groq picks spot / entrance / camera / arms / emotion per shot
   4. edit.json  written to edits/<name>.json: edit any line by hand and re-run with --edit
-  5. compose    b-roll (Pexels and/or code-drawn scenes, --broll / --style) + puppet + moves + rim
-                + captions -> output/<name>.mp4
+  5. compose    a cinematic scene per line (vtuber/scenes.py) + puppet + moves + rim + captions -> output/<name>.mp4
   6. soundtrack sound effects on the words + on the moves, voice kept clean (vtuber/soundtrack.py)
 
 Audio-only preview of a plan (20 s instead of minutes):  python -m vtuber.soundtrack edits/<name>.json --print
@@ -20,7 +18,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -80,17 +77,11 @@ def main() -> int:
     ap.add_argument("--workers", type=int, help="parallel render processes (default: fits free RAM, max 6)")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--no-llm", action="store_true")
-    ap.add_argument("--no-broll", action="store_true")
-    ap.add_argument("--broll", choices=("stock", "styled", "mix", "none", "explain", "all"),
-                    help="stock = Pexels (default); styled = code-drawn scenes only; mix = Groq picks stock or drawn "
-                         "per shot (whichever shows the line best), drawn wherever stock has nothing good; "
-                         "none = avatar only, no b-roll at all (same as --no-broll); explain = an animated "
-                         "explainer graphic per line (vtuber/explainer.py), avatar under it; all = every kind in turn: "
-                         "a shot's own \"clip\", graphics, stock, and papercut / sketch / anatomy")
+    ap.add_argument("--background", choices=("take", "scenes", "explain", "none"),
+                    help="scenes = a cinematic scene acts out every line, avatar under it (default); explain = drawn "
+                         "word graphics; none = avatar only. A shot's own \"clip\" in the plan replaces its scene")
     ap.add_argument("--plan", action="store_true",
                     help="stop after writing edits/<name>.json, so shots can be given their own \"clip\" before --edit")
-    ap.add_argument("--style", choices=("papercut", "sketch", "anatomy", "auto"),
-                    help="look for drawn scenes: papercut, sketch (soft hand-drawn), anatomy (isometric instrument), auto (papercut or sketch, one per reel)")
     ap.add_argument("--music", default=None,
                     help="music bed: funky, lofi, chiptune, hiphop, piano, auto (default), a file path, or none")
     ap.add_argument("--dry", action="store_true", help="no music / voice FX / SFX, just the voice")
@@ -98,8 +89,6 @@ def main() -> int:
                                      "the avatar's script is the twist (@robertmckeaveney stitch shape)")
     ap.add_argument("--name")
     a = ap.parse_args()
-    if a.broll == "none":
-        a.no_broll = True
 
     (ROOT / "output").mkdir(exist_ok=True)
     (ROOT / "edits").mkdir(exist_ok=True)
@@ -139,20 +128,17 @@ def main() -> int:
         if not beats:
             print("no speech found in the audio", file=sys.stderr)
             return 1
+        words = words or talk.words_from_beats(beats)
+        if a.script:   # words and shots follow the script as written, not as Whisper heard it
+            words = talk.respell(words, text)
+            beats = talk.by_sentence(beats, words, text)
         shots = director.direct(beats, seed=a.seed, use_llm=not a.no_llm)
         mouth, widen = mouth_tracks(audio, compose.FPS)
-        words = words or talk.words_from_beats(beats)
-        if a.script:   # on-screen words are spelled as written, not as Whisper heard them
-            words = talk.respell(words, text)
-            lines = [s.strip() for s in re.split(r"(?<=[.?!])\s+", text.strip()) if s.strip()]
-            if len(lines) == len(shots):
-                for b, line in zip(shots, lines):
-                    b["text"] = line
         caps = talk.caption_chunks(words)
         edit = {"seed": a.seed, "audio": str(audio), "beats": shots,
                 "captions": [{"text": c[0], "start": round(c[1], 3), "end": round(c[2], 3)} for c in caps],
                 "mouth": mouth, "widen": widen,
-                # the written script: explainer graphics spell names from it, not from Whisper's
+                # the written script: scenes are cast and graphics spell names from it, not from Whisper's
                 # transcript of the TTS ("Grok model", "Seal arrow VAD" for Silero in run 47376933674)
                 "script": text if a.script else ""}
         edit_path = ROOT / "edits" / f"{name}.json"
@@ -163,27 +149,33 @@ def main() -> int:
         edit["music"] = None if a.music == "none" else {"file": a.music} if Path(a.music).is_file() else {"mood": a.music}
     if a.dry:
         edit["soundtrack"] = False
-    if a.broll:   # saved into the plan, so a later --edit re-render keeps the same mode
-        edit["broll_mode"] = a.broll
-    if a.style:
-        edit["broll_style"] = a.style
-    if (a.broll or a.style) and not a.edit:
+    if a.background:   # saved into the plan, so a later --edit re-render keeps it
+        edit["background"] = a.background
+    if a.background and not a.edit:
         edit_path.write_text(json.dumps(edit, indent=1, ensure_ascii=False), encoding="utf-8")
     if a.plan:
         return 0
-    if a.stitch and edit.get("beats"):
-        # Their clip is the hook, so the avatar must already be standing there on the first frame. The
-        # director's loud shot-0 entrance (drop_from_sky...) showed only his feet right after the cut (run 47352894388).
-        edit["beats"][0]["enter"] = "none"
-    out = compose.render(edit, ROOT / "output" / f"{name}.mp4", use_broll=not a.no_broll, workers=a.workers)
-    if a.stitch:   # their clip first, hard cut to the avatar's twist
+    clip = None
+    if a.stitch:   # their clip is the question: it plays first, then the avatar answers in front of it
         from vtuber import stitch
         work = ROOT / "output" / f".{name}_stitch"
         work.mkdir(parents=True, exist_ok=True)
-        clip = stitch.fetch(a.stitch, work) if stitch.is_url(a.stitch) else Path(a.stitch)
+        clip = (stitch.fetch(a.stitch, work) if stitch.is_url(a.stitch) else Path(a.stitch)).resolve()
         dur, _ = stitch._probe(clip)
         # an already-trimmed clip (hookwriter --stitch) is used whole; a full video is cut at its first sentence
         cut, says = (dur, "") if 0 < dur <= stitch.TRIMMED_MAX else stitch.analyse(clip, work)
+        if edit.get("beats"):
+            # The avatar must already be standing there on the first frame. The director's loud shot-0 entrance
+            # (drop_from_sky...) showed only his feet right after the cut (run 47352894388).
+            first = edit["beats"][0]
+            first["enter"] = "none"
+            if edit.get("background", "take") == "take":   # one take: it carries on from the clip's last frame
+                edit["take_clip"] = {"path": str(clip), "cut": cut}
+            elif not first.get("clip"):   # same shot, muted, behind the reply: it reads as a reaction to THAT clip
+                first["clip"], first["clip_from"] = str(clip), max(0.0, cut - (first["end"] - first["start"]) - 0.4)
+    edit.setdefault("background", "take")
+    out = compose.render(edit, ROOT / "output" / f"{name}.mp4", workers=a.workers)
+    if clip:   # their clip first, hard cut to the avatar
         twist = out.with_name(f"{name}.twist.mp4")
         out.replace(twist)
         stitch.prepend(clip, cut, twist, out)

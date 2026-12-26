@@ -1,7 +1,7 @@
 """director.py -- Groq picks the moves, rules keep it watchable, code does the motion.
 
 Input: timed beats from performance.direct ([{start, end, text, expression, intensity}]).
-Output: edit.json beats with spot / enter / camera / arms / broll, ready for compose.
+Output: edit.json beats with spot / enter / camera / arms, ready for compose.
 
 Groq only chooses names from fixed menus (the part language models are good at).
 Every answer is whitelist-checked; a bad or missing answer falls back to the
@@ -32,12 +32,10 @@ and black tie, with robot hands). For EACH numbered line, choose:
 - sound: a sound effect that plays what the line SAYS (like a party popper on a win), one of:
   {"; ".join(f"{k} = {v[1]}" for k, v in CUES.items())}; or "none". Only when a word in the line clearly
   earns it; about half the lines, never the same sound on neighbouring lines. His voice itself stays clean.
-- broll: 2-4 word stock-footage search for a VERTICAL background clip that shows the line's idea literally
-  (concrete, filmable things: "laptop code screen", "delhi traffic night", not abstractions)
 Rules: the first line is the hook, make it loud (drop_from_sky or spin_in, zoom_punch or shake_heavy).
 Match arms to meaning (pointing at the viewer for "you", shrug for doubt, flex for wins, fan_spin for hype,
 thumbs_up for approval, wave for hello/bye). Vary everything: never repeat an entrance or spot back to back.
-Reply JSON: {{"shots": [{{"i": 0, "spot": ..., "enter": ..., "camera": ..., "arms": ..., "emotion": ..., "hand": ..., "sound": ..., "broll": ...}}]}}"""
+Reply JSON: {{"shots": [{{"i": 0, "spot": ..., "enter": ..., "camera": ..., "arms": ..., "emotion": ..., "hand": ..., "sound": ...}}]}}"""
 
 
 def _split(beats: list[dict]) -> list[dict]:
@@ -68,15 +66,6 @@ def _ask(shots: list[dict]) -> dict[int, dict]:
         return {}
 
 
-def _safe_term(t) -> str:
-    """Whitelist a b-roll query: letters, digits, spaces; 2-5 words."""
-    if not isinstance(t, str):
-        return ""
-    words = ["".join(ch for ch in w if ch.isalnum()) for w in t.lower().split()]
-    words = [w for w in words if w][:5]
-    return " ".join(words) if len(words) >= 2 else ""
-
-
 def direct(beats: list[dict], seed: int = 7, use_llm: bool = True) -> list[dict]:
     rng = random.Random(seed)
     shots = _split(beats)
@@ -90,7 +79,7 @@ def direct(beats: list[dict], seed: int = 7, use_llm: bool = True) -> list[dict]
     out, prev = [], {}
     for i, s in enumerate(shots):
         g = picks.get(i, {})
-        b = {"start": s["start"], "end": s["end"], "text": s["text"]}
+        b = {"start": s["start"], "end": s["end"], "text": s["text"], **({"cont": True} if s.get("cont") else {})}
         b["emotion"] = g.get("emotion") if g.get("emotion") in Rig.LOOKS else \
             s.get("expression") if s.get("expression") in Rig.LOOKS else "neutral"
         b["spot"] = g.get("spot") if g.get("spot") in moves.DIRECTOR_SPOTS else rng.choice(moves.DIRECTOR_SPOTS)
@@ -105,7 +94,6 @@ def direct(beats: list[dict], seed: int = 7, use_llm: bool = True) -> list[dict]
             b["hand"] = "none"
         # meaning sound; "auto" = soundtrack keyword rules decide. Voice FX are not the director's call.
         b["cue"] = g.get("sound") if g.get("sound") in CUES or g.get("sound") == "none" else "auto"
-        b["broll"] = _safe_term(g.get("broll")) or (prev.get("broll") if s.get("cont") else "") or "city night lights"
         # ── rules layer ─────────────────────────────────────────────────────
         if i == 0:   # hook: loud entrance, hard camera
             if b["enter"] not in ("drop_from_sky", "spin_in", "pop_in_left", "pop_in_right"):
@@ -117,8 +105,7 @@ def direct(beats: list[dict], seed: int = 7, use_llm: bool = True) -> list[dict]
                 b["enter"] = rng.choice([e for e in moves.ENTRANCES[:-1] if e != prev["enter"]])
             if b["spot"] == prev["spot"]:
                 b["spot"] = rng.choice([p for p in moves.DIRECTOR_SPOTS if p != prev["spot"]])
-        if s.get("cont"):     # second half of a long line: same background, new framing
-            b["broll"] = prev.get("broll", b["broll"])
+        if s.get("cont"):     # second half of a long line: new framing only
             if b["enter"] in ("drop_from_sky", "spin_in"):
                 b["enter"] = rng.choice(["slide_in_left", "slide_in_right", "pop_in_left", "pop_in_right"])
         if i == len(shots) - 1:   # end on a spike

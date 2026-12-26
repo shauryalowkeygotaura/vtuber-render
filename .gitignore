@@ -13,6 +13,8 @@ assets/models/
 # avatar reference panels (not needed to render)
 assets/avatar/ref/
 assets/broll/
+assets/clips/
+assets/scenes/.fit/
 samples/voice/*.m4a
 samples/voice/*.wav
 assets/ir/
@@ -27,7 +29,10 @@ vendor/
 # explainer graphics render cache (vtuber/explainer.py)
 assets/explainer/
 
-# rendered b-roll scenes (rebuild: CLAUDE.md, "Every look in one reel")
+# rendered scenes (rebuild: CLAUDE.md, "Your own scene or recording in a reel")
 scenes/out/
 scenes/demo/demo.mp4
 scenes/demo/.hyperframes/
+
+# background tracks: fetched by vtuber/score.py; think.* is a private copy
+assets/music/themes/

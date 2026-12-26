@@ -52,19 +52,39 @@ def synth_script(text: str, voice: str, wav_path: Path) -> list[tuple[str, float
     orp = _orpheus()
     sentences = [s.strip() for s in re.split(r"(?<=[.?!])\s+", text.strip()) if s.strip()]
     gap = b"\x00\x00" * int(orp.SR * 0.04)  # tight: long gaps made it sound read-out-loud
-    pcm = b""
+    pcm, spans = b"", []
     for i, s in enumerate(sentences, 1):
         if not orp.speakable(s):
             raise ValueError(f"Orpheus is English-only; rewrite: {s[:60]}")
+        at = len(pcm)
         pcm += _verified(orp, s, voice) + gap
+        spans.append((at / 2 / orp.SR, len(pcm) / 2 / orp.SR))
         print(f"  voice {i}/{len(sentences)}", flush=True)
     with wave.open(str(wav_path), "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(orp.SR); w.writeframes(pcm)
     try:
-        return orp.align(pcm, text)
+        return pin(orp.align(pcm, text), sentences, spans)
     except Exception as e:  # noqa: BLE001 - captions fall back to sentence timing
         print(f"  alignment failed ({str(e)[:100]}); captions from sentences", file=sys.stderr)
         return []
+
+
+def pin(words, sentences: list[str], spans: list[tuple[float, float]]):
+    """Keep every sentence's words inside the stretch of audio that sentence really occupies. Whisper started
+    "A Groq model" 0.5 s early, so the scene cut while the line before it was still being said."""
+    words = respell(words, " ".join(sentences))
+    if len(words) != sum(len(s.split()) for s in sentences):
+        return words
+    out, at = [], 0
+    for s, (a, b) in zip(sentences, spans):
+        part = words[at:at + len(s.split())]
+        at += len(part)
+        t0, t1 = part[0][1], max(w[2] for w in part)
+        lo = min(max(t0, a), b - 0.1)
+        hi = max(lo + 0.1, min(t1, b))
+        k = (hi - lo) / max(t1 - t0, 1e-6)
+        out += [(w, lo + (x - t0) * k, lo + (y - t0) * k) for w, x, y in part]
+    return out
 
 
 def _norm(w: str) -> str:
@@ -170,6 +190,22 @@ def respell(words: list[tuple[str, float, float]], script: str) -> list[tuple[st
                 dt = (t1 - t0) * (len(w) + 1) / total
                 out.append((w, t, t + dt))
                 t += dt
+    return out
+
+
+def by_sentence(beats: list[dict], words: list[tuple[str, float, float]], script: str) -> list[dict]:
+    """One beat per WRITTEN sentence, with the mood of the heard beat it overlaps most. Whisper heard "Silero
+    waits" as "See where? Oh, waits", which split one line into two shots. `words` = respell()ed script words."""
+    lines = [s for s in re.split(r"(?<=[.?!])\s+", script.strip()) if s]
+    if not beats or len(words) != sum(len(s.split()) for s in lines):
+        return beats
+    out, at = [], 0
+    for line in lines:
+        n = len(line.split())
+        t0, t1 = words[at][1], words[at + n - 1][2]
+        at += n
+        near = max(beats, key=lambda b: min(b["end"], t1) - max(b["start"], t0))
+        out.append({**near, "start": t0, "end": t1, "text": line})
     return out
 
 

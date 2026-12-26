@@ -37,7 +37,7 @@ W, H, FPS = 1080, 1920, 30
 S = 2                                  # supersampling for clean edges
 PX, PY, PW, PH = 40, 130, 1000, 880    # the graphic's panel, frame coords (avatar stands below it)
 CACHE = ROOT / "assets" / "explainer"
-VERSION = 5
+VERSION = 6
 TYPES = ("flow", "versus", "phone", "counter", "checklist", "words", "terminal")
 
 FONT_BOLD = ROOT / "assets" / "fonts" / "ArchivoBlack-Regular.ttf"
@@ -419,14 +419,15 @@ def frame(spec: dict, t: float, dur: float, hue: int = 0) -> np.ndarray:
     bg = background(t, hue)
     panel = Image.new("RGBA", (PW * S, PH * S), (0, 0, 0, 0))
     DRAW[spec["type"]](panel, ImageDraw.Draw(panel), spec, t, dur)
+    px, py = PX, PY
     small = np.asarray(panel.reduce(S))   # exact SxS box filter: the supersampling downscale
     ys, xs = np.nonzero(small[..., 3])
     if len(ys):   # blend only where the graphic actually is
         y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
         sm = small[y0:y1, x0:x1].astype(np.float32)
         a = sm[..., 3:4] * (1 / 255)
-        roi = bg[PY + y0:PY + y1, PX + x0:PX + x1].astype(np.float32)
-        bg[PY + y0:PY + y1, PX + x0:PX + x1] = (roi * (1 - a) + sm[..., :3] * a).astype(np.uint8)
+        roi = bg[py + y0:py + y1, px + x0:px + x1].astype(np.float32)
+        bg[py + y0:py + y1, px + x0:px + x1] = (roi * (1 - a) + sm[..., :3] * a).astype(np.uint8)
     return bg
 
 
@@ -680,7 +681,9 @@ def plan(lines: list[str], script: str = "") -> list[dict]:
             r = groq_pool.chat(groq_pool.SMART, max_tokens=3000, response_format={"type": "json_object"},
                                require_content=True, messages=msgs)
             txt = r.choices[0].message.content
-            for g in json.loads(txt).get("shots", []):
+            got = json.loads(txt)   # Groq sometimes sends the bare list, or one graphic for a one-line repair
+            shots = got if isinstance(got, list) else got.get("shots", [got]) if isinstance(got, dict) else []
+            for g in shots if isinstance(shots, list) else []:
                 if isinstance(g, dict) and isinstance(g.get("i"), int) and 0 <= g["i"] < len(lines):
                     picks[g["i"]] = g
             return txt

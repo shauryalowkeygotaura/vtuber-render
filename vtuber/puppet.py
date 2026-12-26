@@ -146,7 +146,7 @@ class Puppet:
             self.cut_ink[k] = cv2.dilate(inner.astype(np.uint8), np.ones((2, 2), np.uint8)).astype(bool)
 
     # ── posing ──────────────────────────────────────────────────────────────
-    def _mech(self, out, M, side, kind, scale: float = 1.0, launch: float = 0.0, phase: int = 0):
+    def _mech(self, out, alpha, M, side, kind, scale: float = 1.0, launch: float = 0.0, phase: int = 0):
         """Draw a mechanical hand / tool in place of the drawn one, riding the wrist transform.
         scale pops it in on a swap; launch pushes it out along the forearm (rocket fist)."""
         from vtuber.mechhand import TOOLS, hand  # noqa: PLC0415
@@ -159,7 +159,7 @@ class Puppet:
             im, wr = hand(kind, L, mirror=(side == "A"), phase=phase)
             a = np.asarray(im).astype(np.float32)[..., [2, 1, 0, 3]]
             a[..., :3] *= a[..., 3:4] * (1 / 255.0)   # premultiplied, like every sprite _blit takes
-            cache[key] = (a, wr)
+            cache[key] = (_split(a), wr)
         spr, wr = cache[key]
         if scale <= 0.02:
             return
@@ -172,7 +172,7 @@ class Puppet:
         to_art = np.array([[scale, 0, wx - wr[0] * scale + d[0] * launch],
                            [0, scale, wy - wr[1] * scale + d[1] * launch], [0, 0, 1]], np.float32)
         M3 = np.vstack([M, [0, 0, 1]]) @ to_art
-        _blit(out, spr, M3[:2])
+        _blit(out, alpha, spr, M3[:2])
 
     def transforms(self, pose: dict) -> dict:
         """piece -> 3x3 matrix in art space (before the root/camera transform)."""
@@ -189,8 +189,8 @@ class Puppet:
             T[f"{s}_fore"], T[f"{s}_hand"] = fo, ha
         return T
 
-    def _piece(self, k: str, art: np.ndarray | None) -> np.ndarray:
-        """Premultiplied BGRA float sprite for piece k. Body pieces never change (only the face
+    def _piece(self, k: str, art: np.ndarray | None) -> tuple[np.ndarray, np.ndarray]:
+        """Premultiplied float sprite (BGR, alpha) for piece k. Body pieces never change (only the face
         does), so they're cut once and cached; the head is re-cut from this frame's art."""
         cache = self.__dict__.setdefault("_piece_cache", {})
         if k != "head" and k in cache:
@@ -202,6 +202,7 @@ class Puppet:
         ink = self.cut_ink[k][y0:y1, x0:x1] & (self.masks[k][y0:y1, x0:x1] > 0.5)
         piece[ink] = (*INK, 255)
         piece[..., :3] *= piece[..., 3:4] * (1 / 255.0)
+        piece = _split(piece)
         if k != "head":
             cache[k] = piece
         return piece
@@ -215,14 +216,20 @@ class Puppet:
                canvas: np.ndarray | None = None) -> np.ndarray:
         """Draw the posed puppet. root = 3x3 art->canvas matrix. Returns BGRA float canvas."""
         W, H = size
-        out = np.zeros((H, W, 4), np.float32) if canvas is None else canvas
+        out, alpha = _split(np.zeros((H, W, 4), np.float32) if canvas is None else canvas)
+        self.draw(pose, root, out, alpha, face)
+        return np.dstack([out, alpha])
+
+    def draw(self, pose: dict, root: np.ndarray, out: np.ndarray, alpha: np.ndarray, face: dict | None = None):
+        """render() onto separate BGR (H, W, 3) and alpha (H, W) float buffers, in place. OpenCV can work
+        directly on those; slicing BGR out of a BGRA array copied it on every one of ~10 pieces a frame."""
         T = self.transforms(pose)
         for k in self.order:
             M = (root @ T[k])[:2]
             kind = pose.get(f"{k[0]}_hand_kind") if k.endswith("_hand") else None
             if kind and kind != "real":
                 sd = k[0]
-                self._mech(out, M, sd, kind, float(pose.get(f"{sd}_hand_scale", 1.0)),
+                self._mech(out, alpha, M, sd, kind, float(pose.get(f"{sd}_hand_scale", 1.0)),
                            float(pose.get(f"{sd}_hand_launch", 0.0)), int(pose.get(f"{sd}_hand_phase", 0)))
                 continue
             if k in self.caps:  # joint ball first, under the piece, with a soft shadow rim
@@ -230,19 +237,24 @@ class Puppet:
                 cc = M @ np.array([c[0], c[1], 1.0])
                 s = math.sqrt(abs(np.linalg.det(M[:, :2])))
                 shade = col if k.endswith("_upper") else tuple(int(v * 0.8) for v in col)  # shoulder: plain sleeve
-                cv2.circle(out, (int(cc[0]), int(cc[1])), int(r * s), (*shade, 255), -1, cv2.LINE_AA)
-                cv2.circle(out, (int(cc[0]), int(cc[1])), int(r * s * 0.8), (*col, 255), -1, cv2.LINE_AA)
+                at = (int(cc[0]), int(cc[1]))
+                cv2.circle(out, at, int(r * s), shade, -1, cv2.LINE_AA)
+                cv2.circle(alpha, at, int(r * s), 255, -1, cv2.LINE_AA)
+                cv2.circle(out, at, int(r * s * 0.8), col, -1, cv2.LINE_AA)
             art = np.asarray(self.rig.frame(**(face or {}))) if k == "head" else None
             y0, x0 = self.bbox[k][0], self.bbox[k][2]
             off = np.array([[1, 0, x0], [0, 1, y0], [0, 0, 1]], np.float32)
-            _blit(out, self._piece(k, art), (np.vstack([M, [0, 0, 1]]) @ off)[:2])
-        return out
+            _blit(out, alpha, self._piece(k, art), (np.vstack([M, [0, 0, 1]]) @ off)[:2])
 
 
-def _blit(out: np.ndarray, src: np.ndarray, M: np.ndarray):
-    """Warp a PREMULTIPLIED BGRA float sprite by 2x3 M and composite it onto out
+def _split(bgra: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    return np.ascontiguousarray(bgra[..., :3]), np.ascontiguousarray(bgra[..., 3])
+
+
+def _blit(out: np.ndarray, alpha: np.ndarray, src: tuple[np.ndarray, np.ndarray], M: np.ndarray):
+    """Warp a PREMULTIPLIED float sprite (BGR, alpha) by 2x3 M and composite it onto out + alpha
     (over operator), touching only the destination box the warped sprite covers."""
-    h, w = src.shape[:2]
+    h, w = src[1].shape
     corners = M @ np.array([[0, w, 0, w], [0, 0, h, h], [1, 1, 1, 1]], np.float32)
     H, W = out.shape[:2]
     X0, Y0 = max(0, int(corners[0].min()) - 2), max(0, int(corners[1].min()) - 2)
@@ -252,9 +264,11 @@ def _blit(out: np.ndarray, src: np.ndarray, M: np.ndarray):
     Ml = M.copy()
     Ml[0, 2] -= X0
     Ml[1, 2] -= Y0
-    warped = cv2.warpAffine(src, Ml, (X1 - X0, Y1 - Y0), flags=cv2.INTER_LINEAR, borderValue=(0, 0, 0, 0))
-    roi = out[Y0:Y1, X0:X1]
-    a = warped[..., 3] * (1 / 255.0)
-    inv = cv2.merge([1 - a, 1 - a, 1 - a])
-    roi[..., :3] = cv2.add(cv2.multiply(np.ascontiguousarray(roi[..., :3]), inv), np.ascontiguousarray(warped[..., :3]))
-    roi[..., 3] = np.maximum(roi[..., 3], warped[..., 3])
+    box = (X1 - X0, Y1 - Y0)
+    bgr = cv2.warpAffine(src[0], Ml, box, flags=cv2.INTER_LINEAR, borderValue=(0, 0, 0, 0))
+    a = cv2.warpAffine(src[1], Ml, box, flags=cv2.INTER_LINEAR, borderValue=0)
+    inv = 1 - a * (1 / 255.0)
+    roi, ra = out[Y0:Y1, X0:X1], alpha[Y0:Y1, X0:X1]
+    cv2.multiply(roi, cv2.merge([inv, inv, inv]), dst=roi)
+    cv2.add(roi, bgr, dst=roi)
+    cv2.max(ra, a, dst=ra)
