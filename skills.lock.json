@@ -40,6 +40,7 @@
     {"repo": "doorlessai/explainer-video", "sha": "54a75ec737d3f184998b5efeff1e823d6253c048", "skip": ["docs"], "rename": {"explainer-video": "channel-style-explainer"}, "style": "132 YouTube-channel styles (Vox, Fern, 3Blue1Brown, Johnny Harris...), 16:9 and 9:16, Three.js + canvas"},
     {"repo": "iart-ai/explainer-video-skills", "sha": "9daaea4699611882d85b250ac75a9ae28ffc399e", "style": "narrated explainers, diagrams, isometric, whiteboard, repo launch, year-in-review"},
     {"repo": "charlie947/motion-graphics-skills", "sha": "229022ebca76972e119e36ada23a1648d51665ab", "style": "launch films, charts, milestones, 3D titles, reel export"},
-    {"repo": "ningcodes/paper-explainer-skill", "sha": "358db650fa4fc4e1de2bddefeea86c14f8658b88", "rename": {"paper-explainer": "longform-paper-explainer"}, "style": "6-8 minute 16:9 explainers from a paper or article (skill text is Chinese)"}
+    {"repo": "ningcodes/paper-explainer-skill", "sha": "358db650fa4fc4e1de2bddefeea86c14f8658b88", "rename": {"paper-explainer": "longform-paper-explainer"}, "style": "6-8 minute 16:9 explainers from a paper or article (skill text is Chinese)"},
+    {"repo": "petergpt/cpp-3d-styles", "sha": "21d98c164488e72c8a36d21b4824247d39ea9118", "skip": ["films", "docs", "viewer", "examples"], "style": "630 cinematic 3D looks drawn in C++ (MIT), each with editable source"}
   ]
 }

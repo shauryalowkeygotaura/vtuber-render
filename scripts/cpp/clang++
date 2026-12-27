@@ -1,0 +1,4 @@
+#!/bin/bash
+# clang++ for the code-to-video-cpp skill, from `pip install ziglang==0.17.1` (no Visual Studio needed).
+# binmode.h: on Windows, raw frames written to stdout are corrupted unless it is switched to binary.
+exec python -m ziglang c++ -include "$(cygpath -m "$(dirname "$0")" 2>/dev/null || dirname "$0")/binmode.h" "$@"

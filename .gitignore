@@ -36,3 +36,6 @@ scenes/demo/.hyperframes/
 
 # background tracks: fetched by vtuber/score.py; think.* is a private copy
 assets/music/themes/
+
+# editable copies of C++ looks (scripts/cpp_scene.py --get); commit one only once it shows our own story
+scenes/cpp/

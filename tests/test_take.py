@@ -54,8 +54,8 @@ def test_free_said_early_is_not_the_win():
 def video(tmp_path):
     import subprocess
     v = tmp_path / "My Reel.mp4"
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=270x480:d=1", "-f", "lavfi", "-i",
-                    "sine=d=1", "-shortest", str(v)], check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=270x480:d=6", "-f", "lavfi", "-i",
+                    "sine=d=6", "-shortest", str(v)], check=True)
     return v
 
 
@@ -76,3 +76,23 @@ def test_ship_refuses_reposts_bad_captions_and_unknown_accounts(video, tmp_path)
                      (("hi", "revengine.notes"), {"when": "tomorrow"})):
         with pytest.raises(SystemExit):
             ship.ship(video, *args, box=tmp_path, **kw)
+
+
+def test_ship_writes_for_all_three_platforms(video, tmp_path, monkeypatch):
+    cap = "First line. Is it good? " + "Long " * 40 + "\n\nMusic: A, B by Kevin MacLeod (incompetech.com), CC BY 4.0\n#one #two"
+    post = (ship.ship(video, cap, "revengine.notes", box=tmp_path) / "post.txt").read_text(encoding="utf-8")
+    snap = next(x for x in post.splitlines() if x.startswith("SNAPCHAT: "))[10:]
+    assert "POST TO: instagram, facebook, snapchat" in post and post.index("SNAPCHAT:") < post.index("CAPTION:")
+    assert snap == "First line. Is it good? #one #two Music: Kevin MacLeod, CC BY 4.0" and len(snap) <= ship.SNAP_CAPTION
+    with pytest.raises(SystemExit):
+        ship.snap_caption("Hi. Tracks are CC BY 4.0", "")               # a credit it cannot read is never dropped quietly
+    with pytest.raises(SystemExit):
+        ship.ship(video, "hi", "revengine.notes", box=tmp_path, to=("tiktok",))
+
+
+def test_ship_keeps_long_reels_off_snapchat(video, tmp_path, monkeypatch):
+    monkeypatch.setattr(ship, "check", lambda _: {"width": 1080, "height": 1920, "seconds": 75.0})
+    with pytest.raises(SystemExit):
+        ship.ship(video, "hi", "revengine.notes", box=tmp_path)
+    post = (ship.ship(video, "hi", "revengine.notes", box=tmp_path, to=("instagram", "facebook")) / "post.txt").read_text(encoding="utf-8")
+    assert "POST TO: instagram, facebook\n" in post and "SNAPCHAT" not in post

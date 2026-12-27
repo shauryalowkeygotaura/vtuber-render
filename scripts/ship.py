@@ -1,11 +1,13 @@
-"""Put a finished reel in the account folder that Muse uploads from.
+"""Put a finished reel in the account folder that scripts/post.py posts from.
 
     python scripts/ship.py output/x.mp4 --account revengine.notes --caption "..."
-        -> <account>/drafts/ (Muse ignores it)
-    add --ready                      -> <account>/ready/ (Muse may post it)
+        -> <account>/drafts/ (never posted)
+    add --ready                      -> <account>/ready/ (post.py may post it)
     add --when "2026-12-28 19:00"    -> India time; left out, it is "next" (the account's next free daily slot)
 
-One folder per post: reel.mp4, cover.jpg, post.txt. Muse moves the folder to posted/ when it is live.
+    add --to instagram,facebook      -> leave a platform out (the default is all three, Snapchat Spotlight included)
+
+One folder per post: reel.mp4, cover.jpg, post.txt. post.py moves the folder to posted/ when it is live.
 """
 from __future__ import annotations
 
@@ -21,6 +23,9 @@ from pathlib import Path
 BOX = Path(__file__).resolve().parents[3] / "Deliverables" / "instagram"
 ACCOUNTS = ("shauryascales", "revengine.notes", "revengineee")
 MAX_CAPTION, MAX_TAGS = 2200, 30     # Instagram's own limits
+PLATFORMS = ("instagram", "facebook", "snapchat")
+SECONDS = {"instagram": (3, 900), "facebook": (3, 90), "snapchat": (5, 60)}     # what each platform takes
+SNAP_CAPTION = 160     # kept short to be safe
 
 
 def check(video: Path) -> dict:
@@ -45,6 +50,24 @@ def split_tags(caption: str) -> tuple[str, str]:
     return caption.strip(), ""
 
 
+def snap_caption(body: str, tags: str) -> str:
+    """The opening of the caption, short enough for Spotlight. A music credit is a licence term, so it always stays."""
+    who = re.search(r"^Music:.*? by ([^(\n]+?) \(.*(CC BY [\d.]+)", body, re.M)
+    credit = f" Music: {who[1]}, {who[2]}" if who else ""
+    if "CC BY" in body and not who:
+        raise SystemExit('write the music credit as "Music: <tracks> by <name> (<site>), CC BY 4.0"')
+    room, text = SNAP_CAPTION - len(credit), ""
+    for s in re.split(r"(?<=[.?!])\s+", body.split("\n")[0].strip()):
+        if len(f"{text} {s}".strip()) > room:
+            break
+        text = f"{text} {s}".strip()
+    text = text or body.split("\n")[0][:room].rsplit(" ", 1)[0]
+    for t in tags.split():
+        if len(text) + len(t) + 1 <= room:
+            text += f" {t}"
+    return text + credit
+
+
 def check_when(when: str) -> str:
     if when == "next":
         return when
@@ -55,11 +78,16 @@ def check_when(when: str) -> str:
 
 
 def ship(video: Path, caption: str, account: str, ready: bool = False, when: str = "next", cover_at: float = 1.0,
-         box: Path = BOX, today: str = "") -> Path:
+         box: Path = BOX, today: str = "", to: tuple[str, ...] = PLATFORMS) -> Path:
     if account not in ACCOUNTS:
         raise SystemExit(f"unknown account {account!r}, use one of: {', '.join(ACCOUNTS)}")
     when, info, caption = check_when(when), check(video), caption.strip()
     box = box / account
+    if not to or set(to) - set(PLATFORMS):
+        raise SystemExit(f"--to is a list of: {', '.join(PLATFORMS)}")
+    for p in to:
+        if not SECONDS[p][0] <= info["seconds"] <= SECONDS[p][1]:
+            raise SystemExit(f"{p} takes {SECONDS[p][0]} to {SECONDS[p][1]} s, this is {info['seconds']} s: leave it out with --to")
     if not caption:
         raise SystemExit("a post needs a caption")
     if len(caption) > MAX_CAPTION or len(re.findall(r"#\w+", caption)) > MAX_TAGS:
@@ -69,14 +97,16 @@ def ship(video: Path, caption: str, account: str, ready: bool = False, when: str
     if (box / "posted" / name).exists():
         raise SystemExit(f"already posted: {name}")
     dest = box / ("ready" if ready else "drafts") / name
-    part = box / "drafts" / f".{name}.part"      # built aside, then renamed: Muse never sees half a post
+    part = box / "drafts" / f".{name}.part"      # built aside, then renamed: post.py never sees half a post
     shutil.rmtree(part, ignore_errors=True)
     part.mkdir(parents=True)
     shutil.copy2(video, part / "reel.mp4")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(min(cover_at, max(0.0, info["seconds"] - 0.2))), "-i", str(video),
                     "-frames:v", "1", "-q:v", "2", str(part / "cover.jpg")], check=True)
     body, tags = split_tags(caption)
-    (part / "post.txt").write_text(f"ACCOUNT: {account}\nWHEN: {when}\nTAGS: {tags}\nCAPTION:\n{body}\n", encoding="utf-8")
+    snap = f"SNAPCHAT: {snap_caption(body, tags)}\n" if "snapchat" in to else ""
+    (part / "post.txt").write_text(f"ACCOUNT: {account}\nPOST TO: {', '.join(p for p in PLATFORMS if p in to)}\nWHEN: {when}\nCOVER: {cover_at}\nTAGS: {tags}\n{snap}"
+                                   f"CAPTION:\n{body}\n", encoding="utf-8")
     for old in (box / "drafts" / name, box / "ready" / name):   # our own earlier export of this same reel
         if old.exists():
             shutil.rmtree(old)
@@ -91,9 +121,10 @@ if __name__ == "__main__":
     ap.add_argument("--account", required=True, choices=ACCOUNTS)
     ap.add_argument("--when", default="next", help='"next" or "YYYY-MM-DD HH:MM", India time')
     ap.add_argument("--caption", required=True, help="text, or a path to a .txt")
-    ap.add_argument("--ready", action="store_true", help="Muse may post it")
+    ap.add_argument("--ready", action="store_true", help="post.py may post it")
+    ap.add_argument("--to", default=",".join(PLATFORMS), help="instagram,facebook,snapchat")
     ap.add_argument("--cover-at", type=float, default=1.0)
     a = ap.parse_args()
     text = Path(a.caption).read_text(encoding="utf-8") if a.caption.endswith(".txt") and Path(a.caption).is_file() else a.caption
-    print(ship(a.video, text, a.account, a.ready, a.when, a.cover_at))
+    print(ship(a.video, text, a.account, a.ready, a.when, a.cover_at, to=tuple(p.strip() for p in a.to.split(","))))
     sys.exit(0)

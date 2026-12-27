@@ -20,6 +20,11 @@ The one-take idea was studied from github.com/feitangyuan/onetake (noncommercial
 Look at every join: `python scripts/build_story.py <story> --joins DIR --take take.json`. Stills: `--sheet DIR`. Render: `--out ... --take take.json` (format-render writes take.json; the clips are slices of one move, so only changed scenes and their neighbours are redrawn).
 **End properly:** the last beat answers the hook's question out loud, then one short last line, then `outro` seconds of picture and music that finish the story (scenes get the shot's length as `draw(t, seconds)`). How the pieces fit: `format-render/README.md`.
 
+## Cinematic 3D in C++ (`code-to-video-cpp` skill, 630 looks, MIT)
+From github.com/petergpt/cpp-3d-styles (Shaurya's pick, 2026-12-27). Use it for hero shots in either renderer; it draws 9:16 and 16:9.
+`python .claude/skills/code-to-video-cpp/scripts/styles.py find "rain neon"` (run in the skill folder), then `python scripts/cpp_scene.py --get 503 scenes/cpp/tram`, edit the C++ so it shows OUR line, `--still N` to look, `--out clip.mp4` (add `--size 1920x1080` for format-render), then `"clip": "..."` on the beat.
+Never ship the sample scene unchanged. Skip the skill's paid review step (an outside AI model). Keep the repo's MIT notice with any copied code.
+
 ## Music follows the story
 `vtuber/score.py`: a different recognisable track for the price part, the technical part and the answer. L's theme: put your own copy at `assets/music/themes/think.mp3` and every technical section uses it; until then a free track stands in. Free tracks are CC BY: the line from `score.credit()` must be in the caption. No old rock, no old classical.
 
@@ -27,7 +32,7 @@ Look at every join: `python scripts/build_story.py <story> --joins DIR --take ta
 Copy it from `Vault/Resources/voice-stack.md`: Pipecat + Silero + Groq Whisper + Groq LLM + Deepgram Andromeda, edge-tts for Hindi and as the fallback. (Orpheus is the voice of our videos, not of the phone agent.) Never read it off the public voicezero README.
 
 ## Finished reels
-`python scripts/ship.py output/x.mp4 --account revengine.notes --caption "..."` puts a reel in `Vault/Deliverables/instagram/revengine.notes/drafts/`. Muse posts only from `ready/`: add `--ready` only after Shaurya has watched that reel and said yes.
+`python scripts/ship.py output/x.mp4 --account revengine.notes --caption "..."` puts a reel in `Vault/Deliverables/instagram/revengine.notes/drafts/`. It goes to Instagram, Facebook and Snapchat Spotlight (`--to` leaves one out; Spotlight takes 60 s at most, so keep reels under that). **Shaurya uploads by hand, 2 to 4 pm daily.** The Windows task "Reels to upload" (`scripts/schedule_batch.ps1`, 1:45 pm) runs `scripts/batch.py`: one approved reel per account goes to `instagram/today/` with its captions and a notification; it comes back daily until its DONE button is clicked. Only `ready/` is used: add `--ready` only after Shaurya has watched that reel and said yes.
 
 ## The hook: clip asks, answer comes last
 Order: a real clip (`--stitch`) is the question -> the avatar reacts to it and says the answer comes at the end -> what it normally costs (a real number, so the answer has something to beat) -> proof -> the answer, last thing before the CTA -> CTA. The clip keeps playing muted behind the avatar's first line. No question bar, no answer card. `hookwriter.answer_problems` and `review` enforce the order.
