@@ -78,3 +78,4 @@ The worst line always gets a dark scene (`scenes.DARK`: last_light, rain_call, l
 
 ## Topics (2026-12-27)
 The owner called a reel about not losing a game save "really dumb": every game does that. A topic must make a stranger say "wait, it can do THAT?". Topics carry a handwritten `SCRIPT:` line, spoken word for word (the machine writer only runs without one). After adding topics run `doppler run -p philosopher-pipeline -c dev -- python scripts/vet_topics.py`; anything marked SO WHAT goes to `scripts/topics/retired/` unless the owner asked for it. The final reviewer also rejects ordinary boasts.
+Every handwritten sentence also has a hand-picked picture: add the topic to `PICKS` in `scripts/pick_pictures.py`, run it, commit `assets/scenes/pictures.json`. A test fails when a sentence has none.

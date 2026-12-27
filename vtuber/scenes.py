@@ -98,12 +98,27 @@ def allowed(name: str, line: str) -> bool:
     return name not in NEEDS or bool(re.search(NEEDS[name], line, re.I))
 
 
+def key(line: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", line.lower().replace("'", "")))
+
+
+def chosen() -> dict[str, str]:
+    """{sentence: world}, picked by hand for the handwritten reels (scripts/pick_pictures.py)."""
+    try:
+        return json.loads((LIBRARY / "pictures.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
 LONGEST = 24                      # words in one world, about 8 s: after that a fair match beats staying put
 
 
 def cast(lines: list[str], script: str = "", library: dict[str, str] | None = None, chat=None, hold: bool = False,
          worst: int | None = None) -> list[str]:
     """One scene name per line, none twice until the library runs out. `worst`: the line that gets a dark scene."""
+    mine = chosen()
+    if lines and all(key(x) in mine for x in lines):
+        return [mine[key(x)] for x in lines]
     library = {n: t for n, t in (catalogue() if library is None else library).items() if n not in DARK}
     if not library:
         raise RuntimeError(f"no scenes in {LIBRARY}: run scripts/build_looks.py")

@@ -148,3 +148,22 @@ def test_every_waiting_topic_has_a_handwritten_reel(monkeypatch):
         lines, words = hw._sentences(d["script"]), len(d["script"].split())
         assert d["hook"] == rows[0] and lines[talk.reveal(lines)] == d["answer"], f.name
         assert 65 <= words <= 125 and "\u2014" not in d["script"] and d["script"].isascii(), (f.name, words)
+
+
+def test_every_handwritten_sentence_has_a_picture_that_exists():
+    sys.path.insert(0, str(hw.ROOT / "scripts"))
+    import build_looks
+    import pick_pictures
+    got = pick_pictures.pictures()
+    assert got == scenes.chosen(), "run python scripts/pick_pictures.py"
+    assert set(got.values()) <= set(build_looks.names()) | {"comment"} | take.VIDEOS
+    for f in (hw.ROOT / "scripts/topics").glob("*.txt"):
+        lines = hw._sentences(f.read_text("utf-8").partition("SCRIPT:")[2])
+        assert scenes.cast(lines, library={}, chat=None)[-2:] == ["vault_open", "comment"]
+
+
+def test_a_breath_after_the_answer_is_not_the_dark_moment():
+    beats = [{"start": a, "end": b, "text": x} for a, b, x in
+             [(0, 2, "Will it work?"), (2.1, 4, "He waits."), (4.9, 6, "It answers."), (6.35, 7, "Comment PHONE now.")]]
+    shots = director.direct(beats, use_llm=False)
+    assert [s["text"] for s in shots if s.get("held")] == ["He waits."]

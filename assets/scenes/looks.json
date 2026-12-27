@@ -22,5 +22,13 @@
  "sand_clock": "the last sand runs out of an hourglass | silence, waiting, the caller hangs up, in a hurry, time running out",
  "self_pen": "a pen fills a notebook page by itself | writes notes, a summary, a log, writing code, a script, reading words",
  "fox_mask": "a smiling mask is lifted off a fox | a trick, a cheat, a lie, a scam, pretending to be human",
- "comment": "a neon chat bubble lights up | the call to action: comment, follow, message me"
+ "comment": "a neon chat bubble lights up | the call to action: comment, follow, message me",
+ "night_desk": "an empty reception desk at night, the phone rings and nobody is there | a missed call, closed, after hours, nobody picks up, went home",
+ "keypad_maze": "a tiny caller in front of a phone keypad that never ends | press one, a phone menu, options, buttons, a recording",
+ "same_words": "a laughing, a crying and a furious face go into a machine, the same flat words come out | a transcript, typed words, it loses how you said it",
+ "train_gone": "someone with a phone runs, the train leaves without them | in a hurry, late, missed it, too slow",
+ "tape_charm": "a salesman with flowers gives a speech to an answering machine | voicemail, a recording, a sales pitch, talking to a machine",
+ "both_talk": "two people talk at the same moment, their words crash | interrupting, talking over each other, an argument",
+ "brain_five": "a giant brain opens, five small robots are inside | not one big AI, small parts, split up",
+ "empty_seats": "a game runs on a big screen, every seat is empty | nobody plays, nobody watches, a flop, few views"
 }

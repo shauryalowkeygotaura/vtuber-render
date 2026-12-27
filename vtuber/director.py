@@ -77,10 +77,12 @@ def direct(beats: list[dict], seed: int = 7, use_llm: bool = True) -> list[dict]
     # otherwise the next shot's entrance (e.g. drop_from_sky) sits off-screen through the gap
     for a, b in zip(shots, shots[1:]):
         if b["start"] - a["end"] >= HELD and re.search(r"\bcomment\b", " ".join(s["text"] for s in shots[-3:]), re.I):
-            a["held"] = a["end"]                 # the voice stops on purpose here (talk.HOLD_S), right before the answer
+            a["held"], a["gap"] = a["end"], b["start"] - a["end"]    # the voice stops on purpose here (talk.HOLD_S), right before the answer
         a["end"] = b["start"]
-    for s in [s for s in shots if s.get("held")][:-1]:
-        del s["held"]                            # only the last pause is the one before the answer
+    pauses = [s for s in shots if s.get("held")]
+    for s in pauses:                             # the longest one is on purpose; a breath after the answer once took its place
+        if s is not max(pauses, key=lambda x: x["gap"]):
+            del s["held"]
     if shots:
         shots[0]["start"] = 0.0
     picks = _ask(shots) if use_llm else {}
