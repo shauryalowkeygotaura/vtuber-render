@@ -1,0 +1,72 @@
+# Draws one story for a long video on GitHub's machines, in one look or in every look at once (LOOKS in scenes/stories/kit.js).
+# Each look comes back as an artifact "<story>-<look>": its clips, keys.json and take.json. Nothing is posted anywhere.
+name: story-looks
+
+on:
+  workflow_dispatch:
+    inputs:
+      story:
+        description: "Story in scenes/stories, with its lengths in scenes/stories/takes/<story>.json"
+        required: true
+      look:
+        description: "A look from kit.js, or all"
+        required: false
+        default: "all"
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      looks: ${{ steps.pick.outputs.looks }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: pick
+        env:
+          STORY: ${{ inputs.story }}
+          LOOK: ${{ inputs.look }}
+        run: |
+          set -euo pipefail
+          [[ "$STORY" =~ ^[a-z0-9_]{1,60}$ ]] && [ -f "scenes/stories/takes/$STORY.json" ] || { echo "::error::no such story, or no take for it"; exit 1; }
+          python3 - >> "$GITHUB_OUTPUT" <<'E'
+          import json, os, sys
+          sys.path.insert(0, "scripts")
+          from build_story import looks
+          want, have = os.environ["LOOK"], looks()
+          if want != "all" and want not in have:
+              sys.exit(f"no such look; there are: {have}")
+          print("looks=" + json.dumps(have if want == "all" else [want]))
+          E
+
+  draw:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        look: ${{ fromJSON(needs.plan.outputs.looks) }}
+    env:
+      STORY: ${{ inputs.story }}
+      LOOK: ${{ matrix.look }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Drawing engine
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-liberation
+          python3 scripts/install_skills.py --only doorlessai/explainer-video
+          cd vendor/skill-repos/doorlessai_explainer-video
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.65.2 three@0.170.0
+      - name: Draw
+        run: python3 scripts/build_story.py "$STORY" --look "$LOOK" --take "scenes/stories/takes/$STORY.json" --out out --workers 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.story }}-${{ matrix.look }}
+          path: out/
+          retention-days: 14

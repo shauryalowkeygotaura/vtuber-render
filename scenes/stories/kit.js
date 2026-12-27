@@ -100,12 +100,21 @@ export const crowd = (n, y, s, cols, t, seed = 3, f = () => ({})) => { const g =
 export const curtain = (x, w, col) => { for (let i = 0; i < 6; i++) R(x + i * w / 6, -40, w / 6 + 2, H + 80, i % 2 ? col : "rgba(0,0,0,.28)"); };
 
 const tile = (() => { const g = mk(256, 256), x = g.getContext("2d"), d = x.createImageData(256, 256), r = createRng(7); for (let i = 0; i < d.data.length; i += 4) { d.data[i] = d.data[i + 1] = d.data[i + 2] = r() * 255; d.data[i + 3] = 255; } x.putImageData(d, 0, 0); return g; })();
+const bytes = tile.getContext("2d").getImageData(0, 0, 256, 256).data, tileAt = (x, y) => bytes[((y & 255) * 256 + (x & 255)) * 4] / 255;
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+// Tones: how light becomes ink. duo = two inks, chalk = dusty, noir = three hard steps, wash = soft pools of colour.
+const tone = {
+  duo: (l) => clamp(l * 1.25),
+  chalk: (l, r, g, b, x, y) => clamp(l * 1.3) * (.72 + .28 * tileAt(x, y)),
+  noir: (l, r, g, b, x, y) => l < .3 ? 0 : l < .55 ? ((x + y) % 7 < 3 ? .62 : .1) : l < .8 ? .72 : 1,
+  wash: (l, r, g, b, x, y) => clamp(Math.round((l + (tileAt(x >> 3, y >> 3) - .5) * .05) * 6) / 6 * .8 + l * .3),
+};
 // Prints: [kind, ink, paper, spot]. dots = newspaper, cut = linocut, hatch = engraving. Strong reds become `spot`.
-function print(ctx, [kind, ink, paper, spot]) {
+function print(ctx, [kind, ink, paper, spot, gain = 1]) {
   const im = ctx.getImageData(0, 0, W, H), d = im.data, I = rgb(ink), A = rgb(paper), S = spot && rgb(spot);
   for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) {
-    const r = d[i], g = d[i + 1], b = d[i + 2], l = (r * .3 + g * .59 + b * .11) / 255; let q;
+    const r = d[i], g = d[i + 1], b = d[i + 2], l = Math.min(1, (r * .3 + g * .59 + b * .11) / 255 * gain); let q;
+    if (tone[kind]) { const v = tone[kind](l, r, g, b, x, y), o = S && r > g * 1.7 && r > b * 1.5 && r * gain > 90 ? S : null; for (let k = 0; k < 3; k++) { const p = o ? I[k] + (o[k] - I[k]) * Math.min(1, .35 + v) : I[k] + (A[k] - I[k]) * v; d[i + k] = kind === "wash" ? p * .45 + Math.min(255, [r, g, b][k] * gain * .8 + 48) * .55 : p; } continue; }
     if (kind === "dots") q = .5 + .46 * Math.cos((x + y) * .56) * Math.cos((x - y) * .56);
     else if (kind === "cut") q = .3 + .2 * Math.sin(y * .5 + Math.sin(x * .013) * 5 + Math.sin(x * .05) * .8);
     else q = .47 + .4 * Math.sin((x * .5 + y) * .8 + Math.sin(y * .02) * 2);
@@ -121,7 +130,23 @@ function print(ctx, [kind, ink, paper, spot]) {
 // {style, post, cam: [x, y, zoom from, zoom to], dim, draw(t, seconds)}
 export const LINK = .84;                                  // seconds, half before the cut and half after
 const layers = {};
-function layer(id, S, t, dur, v) {                        // the scene as seen by the travelling camera v = {s, x, y}
+// One look for a whole video: it replaces the style of every scene (story.html?look=...). Prints get the frame brightened first.
+export const LOOKS = {
+  papercut: { style: "paper", post: null, dim: .5 },
+  comic: { style: "comic", post: null, dim: .45 },
+  pixel: { style: "pixel", post: null, dim: .5 },
+  blueprint: { style: "line", bg: "#12335c", ink: "#eaf4ff", post: ["duo", "#0c2444", "#d9ecff", null, 1], dim: .45 },
+  chalk: { style: "line", bg: "#22282a", ink: "#f1ede2", post: ["chalk", "#1f2527", "#f4efe2", "#ff7d6b", 1.7], dim: .35, grain: .3 },
+  newspaper: { style: "flat", post: ["dots", "#1b1a1e", "#efe6d2", "#c22f2a", 1.8], dim: .3, grain: .1 },
+  linocut: { style: "flat", post: ["cut", "#16130f", "#eadfc4", "#b7281f", 1.35], dim: .25, grain: .1 },
+  engraving: { style: "flat", post: ["hatch", "#1d2b24", "#dfe6cf", null, 1.8], dim: .25, grain: .1 },
+  noir: { style: "flat", post: ["noir", "#08080b", "#f2efe8", null, 1.9], dim: .35, grain: .22 },
+  watercolour: { style: "flat", post: ["wash", "#2a3350", "#f7f0e0", null, 1.5], dim: .12, grain: .2 },
+};
+let LOOK = null;
+export function dress(name) { if (!name) return; if (!LOOKS[name]) throw new Error("no look " + name); LOOK = LOOKS[name]; }
+function layer(id, S0, t, dur, v) {
+  const S = LOOK ? { ...S0, ...LOOK } : S0;                        // the scene as seen by the travelling camera v = {s, x, y}
   const cv = layers[id] ||= mk(W, H), real = cv.getContext("2d", { willReadFrequently: !!S.post });
   K = S.style || "flat"; const pix = K === "pixel"; if (pix) K = "flat"; BG = S.bg || "#12335c"; INK = S.ink || "#eaf4ff";
   const low = pix ? layers[id + "low"] ||= mk(320, 180) : null; c = low ? low.getContext("2d") : real;
@@ -157,7 +182,7 @@ function finish(real, dim, grain, t) {
   const g = real.createRadialGradient(960, 470, 500, 960, 500, 1250); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, `rgba(0,0,0,${dim})`); real.fillStyle = g; real.fillRect(0, 0, W, H);
   if (grain) { real.save(); real.globalAlpha = grain; real.globalCompositeOperation = "overlay"; const o = Math.floor(t * 4) * 37 % 256; real.translate(-o, -o); real.fillStyle = real.createPattern(tile, "repeat"); real.fillRect(0, 0, W + 256, H + 256); real.restore(); }
 }
-const dimOf = (S) => S.dim ?? .42, grainOf = (S) => S.style === "pixel" ? 0 : S.grain ?? .13;
+const dimOf = (S) => (LOOK || S).dim ?? .42, grainOf = (S0) => ((S) => S.style === "pixel" ? 0 : S.grain ?? .13)(LOOK || S0);
 // The scene S for its `dur` seconds, with the camera arriving from `prev` and leaving for `next`: {S, dur, link}.
 export function play(S, dur, prev, next) {
   const pair = (real, A, ta, da, B, tb, dbb, link, u, t) => {

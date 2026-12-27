@@ -27,6 +27,10 @@ def names(story):
     return re.findall(r"^  ([a-z]\w+): \{", (ROOT / f"scenes/stories/{story}.js").read_text("utf-8").partition("export const LINKS")[0], re.M)
 
 
+def looks():
+    return re.findall(r"^  (\w+): \{ style:", (ROOT / "scenes/stories/kit.js").read_text("utf-8").partition("export const LOOKS")[2].partition("};")[0], re.M)
+
+
 def parts(story):
     """{scene: its source}: the part of the story file a clip depends on, its link out included; "" is what all share."""
     text = (ROOT / f"scenes/stories/{story}.js").read_text("utf-8")
@@ -39,11 +43,11 @@ def parts(story):
     return out
 
 
-def plan(story, take):
+def plan(story, take, look=""):
     """[(scene, query, frames, key)]: what each slice of the take needs, and a key that changes when it must be redrawn."""
     src, rows = parts(story), []
     for i, (name, n) in enumerate(take):
-        q, near = f"story={story}&scene={name}&dur={n / 30:.6f}", [src[name]]
+        q, near = f"story={story}{f'&look={look}' if look else ''}&scene={name}&dur={n / 30:.6f}", [src[name]]
         for word, j in (("prev", i - 1), ("next", i + 1)):
             if 0 <= j < len(take):
                 q += f"&{word}={take[j][0]}&{word}dur={take[j][1] / 30:.6f}"
@@ -84,20 +88,23 @@ if __name__ == "__main__":
     ap.add_argument("--joins")
     ap.add_argument("--sheet")
     ap.add_argument("--at", default="0.8,3,5.5")
+    ap.add_argument("--look", default="", help="one drawing style for the whole video: a name from LOOKS in kit.js")
     ap.add_argument("--workers", type=int, default=3)
     a = ap.parse_args()
     if not re.fullmatch(r"[a-z0-9_]+", a.story):
         sys.exit("bad story name")
+    if a.look and a.look not in looks():
+        sys.exit(f"no such look: {a.look}. There are: {', '.join(looks())}")
     todo = a.scenes or names(a.story)
     if unknown := set(todo) - set(names(a.story)):
         sys.exit(f"no such scene: {', '.join(sorted(unknown))}")
     if a.sheet:
-        sys.exit(subprocess.run(["node", "scripts/story_sheet.mjs", a.story, str(Path(a.sheet).resolve()), a.at, *todo], cwd=ROOT).returncode)
+        sys.exit(subprocess.run(["node", "scripts/story_sheet.mjs", a.story + (f"&look={a.look}" if a.look else ""), str(Path(a.sheet).resolve()), a.at, *todo], cwd=ROOT).returncode)
     if a.take:
         take = [(str(n), int(f)) for n, f in json.loads(Path(a.take).read_text("utf-8"))]
         if unknown := {n for n, _ in take} - set(names(a.story)):
             sys.exit(f"no such scene: {', '.join(sorted(unknown))}")
-        rows = plan(a.story, take)
+        rows = plan(a.story, take, a.look)
         if a.joins:
             todo = [f"{n}|{q}|{f / 30}|{rows[i + 1][1]}" for i, (n, q, f, _) in enumerate(rows[:-1]) if not a.scenes or n in a.scenes]
             sys.exit(subprocess.run(["node", "scripts/story_sheet.mjs", a.story, str(Path(a.joins).resolve()), "joins", *todo], cwd=ROOT).returncode)

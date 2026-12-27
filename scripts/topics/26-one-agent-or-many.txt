@@ -1,3 +1,0 @@
-Is one smart AI better than a team of simple ones?
-I built nightcrew, a studio of 13 AI agents on Groq that pitches, designs, writes and reviews Roblox games. One agent writes, another reviews, and rejected work goes back with the reason. The normal way: one chatbot checks its own work and says it looks great. The answer: a team, because nobody should grade their own homework.
-CTA: comment TEAM and I send the repo.

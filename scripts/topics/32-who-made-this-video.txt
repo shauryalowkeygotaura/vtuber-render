@@ -1,0 +1,3 @@
+Who made this video while I was asleep?
+A program I wrote makes one reel a day on GitHub's free computers. It picks a clip, writes the script, speaks it, draws every scene with code and joins it into one shot. I only watch it and upload it myself. The normal way: hours of editing for thirty seconds of video. The answer: a free computer on GitHub, I only press upload.
+CTA: comment SLEEP and I send how it works.

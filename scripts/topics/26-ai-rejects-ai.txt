@@ -1,0 +1,3 @@
+What happens when one AI has to approve another AI's work?
+I built nightcrew, a studio of 13 AI agents on Groq that pitches, designs, writes and reviews Roblox games. One agent writes, another reviews, and rejected work goes back with the reason, up to 4 attempts. After that it lands on my desk. The normal way: one chatbot checks its own work and says it looks great. The answer: it says no, and sends it back up to four times.
+CTA: comment TEAM and I send the repo.

@@ -1,3 +1,0 @@
-Can you trust an AI that tells you what is trending?
-I built nightcrew, a studio of 13 AI agents on Groq that pitches, designs, writes and reviews Roblox games. It pitches from live chart data, and a check compares every game it names with that data. The normal way: a chatbot names games that do not exist. The answer: only if something checks every name against the real list.
-CTA: comment CHART and I send the repo.

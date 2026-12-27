@@ -4,9 +4,10 @@
 // One story, one drawn scene per shot: scenes/stories/<story>.js. Render with scripts/build_story.py.
 // prev/next (and their seconds) make the camera arrive from and leave for the neighbouring scenes.
 import { ExplainerStage } from "/core/runtime/stage.js";
-import { play } from "./stories/kit.js";
+import { play, dress } from "./stories/kit.js";
 const q = new URLSearchParams(location.search), story = q.get("story") || "", name = q.get("scene") || "";
 if (!/^[a-z0-9_]+$/.test(story)) throw new Error("bad story name");
+dress(q.get("look"));
 const { SCENES, LINKS = {} } = await import(`./stories/${story}.js`);
 const scene = (n) => { if (!SCENES[n]) throw new Error("no scene " + n); return SCENES[n]; };
 const link = (n) => { if (!LINKS[n]) throw new Error("no link out of " + n); return LINKS[n]; };

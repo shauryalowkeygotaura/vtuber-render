@@ -1,0 +1,3 @@
+Can 13 AIs run a game studio with no employees?
+I built nightcrew, a studio of 13 AI agents on Groq that pitches, designs, writes and reviews Roblox games. I type one idea. One agent pitches it, others design it, write it and review it. Nothing moves on until I approve, at three points. The normal way: a studio pays a whole team for months. The answer: almost, they do the work and I say yes three times.
+CTA: comment CREW and I send the repo.

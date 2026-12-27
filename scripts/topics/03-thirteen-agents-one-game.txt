@@ -1,3 +1,0 @@
-Can a team of AI agents build a Roblox game without inventing fake code?
-I built nightcrew, 13 AI agents running on Groq that pitch, design, write and review a Roblox game. Normally an AI invents functions that do not exist. Every script goes through a checker that knows the real Roblox functions. Each rejection goes back to the model, up to 4 attempts, then it is marked blocked for me. I approve at three gates. The answer: yes, because wrong work gets rejected, not trusted.
-CTA: comment CREW and I send the list of agents.

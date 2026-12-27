@@ -1,4 +1,6 @@
 """The worst moment, the held breath, then the answer."""
+import subprocess
+import sys
 import wave
 
 import numpy as np
@@ -114,3 +116,26 @@ def test_money_and_phone_scenes_need_a_line_about_them():
     model = lambda m: json.dumps({"shots": [{"i": 0, "scores": {"cash_tower": 9, "game_crash": 6}}]})  # noqa: E731
     assert scenes.cast(["Years of progress are just gone."], "", lib, model) == ["game_crash"]
     assert scenes.cast(["It costs hundreds of dollars."], "", lib, model) == ["cash_tower"]
+
+
+def test_an_ordinary_boast_is_never_used(monkeypatch):
+    monkeypatch.setattr(hw, "ask", lambda m, n: {"invented": [], "answered": True, "easy": True, "loses": "years", "ordinary": "saving the game"})
+    assert any(p.startswith(hw.ORDINARY) for p in hw.review(GOOD, "x"))
+    said = iter([{"does": "keeps the save"}, {"reaction": "so what"}])
+    monkeypatch.setattr(hw, "ask", lambda m, n: next(said))
+    assert hw.worth("t", "f") == (False, "keeps the save")
+
+
+def test_retired_topics_are_not_waiting():
+    waiting = {p.name[:2] for p in (hw.ROOT / "scripts/topics").glob("*.txt")}
+    assert not waiting & {p.name[:2] for p in (hw.ROOT / "scripts/topics/retired").glob("*.txt")}
+
+
+def test_a_look_changes_every_clip_and_unknown_looks_are_refused():
+    sys.path.insert(0, str(hw.ROOT / "scripts"))
+    import build_story as b
+    take = [["one_question", 60], ["lift_off", 60]]
+    a, c = b.plan("mona_tense", take, "noir"), b.plan("mona_tense", take)
+    assert len(b.looks()) == 10 and all("look=noir" in r[1] for r in a) and not {r[3] for r in a} & {r[3] for r in c}
+    r = subprocess.run([sys.executable, "scripts/build_story.py", "mona_tense", "--look", "x&y"], cwd=hw.ROOT, capture_output=True, text=True)
+    assert r.returncode and "no such look" in r.stderr

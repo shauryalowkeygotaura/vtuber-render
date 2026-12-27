@@ -95,6 +95,9 @@ Rules, from a creator who grew to a million followers:
    Build it from four parts: a REVEAL the viewer hasn't heard, a CONTRAST with what they believe now
    ("you think the risk is X, the bigger one is Y"), a CLOCK (what doing nothing costs per day or week),
    and PROOF they could see on screen. All four come from FACTS; no fact, drop that part.
+8. IMPRESS A STRANGER. The viewer is a normal person, not a developer. Brag only about what would make them say
+   "wait, it can do THAT?". Never show off something every ordinary app, game or phone already does: saving
+   progress, buttons that work, not crashing, keeping a log, loading, being safe. If a fact is ordinary, leave it out.
 Reply JSON: {{"shape": "<shape key>", "hook": "<first sentence>", "question": "<the question the hook
 makes the viewer ask, max 8 words, ends with ?>", "promise": "<the PROMISE sentence, copied word for word>", "answer": "<the ANSWER sentence, copied word for word
 from the script>", "worst": "<the WORST MOMENT sentence, copied word for word>", "twist": "<what's new vs the original>", "script": "<full script, hook first>",
@@ -188,6 +191,7 @@ def repeat_problems(d: dict) -> list[str]:
     return []
 
 
+ORDINARY = "so what, everything already does this:"
 WHAT_IF = re.compile(r"^(?:now |so |and |but )?(?:just )?(?:picture|imagine|think of)\b", re.I)
 
 
@@ -206,6 +210,20 @@ def worst_problems(d: dict) -> list[str]:
     if not 5 <= len(worst.split()) <= 20:
         probs.append("the worst moment must be 6-18 words")
     return probs
+
+
+def worth(topic: str, facts: str) -> tuple[bool, str]:
+    """(would a stranger care, what the topic brags about). A reel once bragged that a game doesn't wipe your save, which
+    every game manages (2026-12-27). Asked about the boast alone: with the story around it the judge falls for the drama."""
+    boast = str(ask([{"role": "user", "content": (
+        f"{topic}\n{facts}\n\nWhat does the speaker's own project DO that this short video shows off? One plain sentence, "
+        'verb first, no story, no drama, no praise. Reply JSON: {"does": ""}')}], 700).get("does") or "")
+    got = ask([{"role": "user", "content": (
+        f"A short video tells ordinary people who scroll their phone about a piece of software. What it does: {boast}\n\n"
+        "These people are not developers. They expect every app, game and phone to simply work: keep their progress, keep "
+        "notes and logs, have usable buttons, carry on after a stop, block cheats, not crash. Would they say \"so what, that is "
+        'normal\" or \"wait, a computer can do THAT?\"\nReply JSON: {"why": "<ten words>", "reaction": "so what" or "wait what"}')}], 700)
+    return "wait" in str(got.get("reaction", "")).lower(), boast
 
 
 def label(d: dict) -> dict:
@@ -304,12 +322,16 @@ def review(d: dict, facts: str) -> list[str]:
                            "sentence follows from the one before and no name or term is left unexplained.\n"
                            'Reply JSON: {"invented": ["short quote", ...], "answered": true|false, '
                            '"why": "<if false, what is missing, max 15 words>", "easy": true|false, "lost_at": "<the sentence that loses them>", '
+                           '"ordinary": "<the thing the speaker shows off, ONLY if everyday apps, games or phones already do it '
+                           'and a normal person would say so what; else empty>", '
                            '"loser": "<who stands to lose something in SCRIPT or in this line: ' + str(d.get("worst", "")).replace('"', "'") + '>", '
                            '"loses": "<what they lose, max 8 words, or empty if nothing a stranger would care about>"}')}], 1000)
     made = [str(x)[:80] for x in got.get("invented") or [] if str(x).strip() and not in_facts(str(x), facts)][:5]
     probs = ["invented, not in FACTS (remove or rephrase as opinion): " + "; ".join(made)] if made else []
     if got.get("answered") is False:
         probs.append(f"the answer line doesn't answer the hook's question: {str(got.get('why', ''))[:120]}")
+    if str(got.get("ordinary") or "").strip():
+        probs.append(f"{ORDINARY} {str(got['ordinary'])[:100]!r}; brag about the part that sounds impossible instead")
     if "loses" in got and not str(got["loses"] or "").strip():
         probs.append("nobody loses anything a stranger would care about: name one person and what this costs them")
     if got.get("easy") is False:
@@ -355,7 +377,7 @@ def write(topic: str, ref: str = "", facts: str = "", tries: int = 6, stitched: 
             probs = review(last, facts) + repeat_problems(last) + worst_problems(last)
             if not probs:
                 return last
-            if not any(x.startswith("invented") for x in probs) and (spare is None or len(probs) < spare[0]):
+            if not any(x.startswith(("invented", ORDINARY)) for x in probs) and (spare is None or len(probs) < spare[0]):
                 spare = (len(probs), last)          # follows every hard rule, only a matter of taste is left
         msgs = msgs[:2] + [{"role": "assistant", "content": json.dumps(last)},
                  {"role": "user", "content": "Fix these and reply with the full JSON again: " + "; ".join(probs)}]
