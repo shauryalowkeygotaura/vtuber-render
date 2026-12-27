@@ -1,0 +1,3 @@
+Why do AI-made games feel terrible on a phone?
+I built nightcrew, a studio of 13 AI agents on Groq that pitches, designs, writes and reviews Roblox games. Agents are not allowed to draw their own buttons: every button must be at least 44 points tall. The normal way: tiny buttons made on a big screen. The answer: nobody told the AI how big a thumb is, so I made it a rule.
+CTA: comment THUMB and I send the rules.

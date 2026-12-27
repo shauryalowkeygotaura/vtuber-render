@@ -1,0 +1,3 @@
+How does an AI know it is talking to an answering machine?
+I wrote paralang, an open source Python library. It measures how something was said: pauses, pace, pitch and loudness, and hands the AI a short tag like tone hesitant. It also detects voicemail and phone menus. The normal way: the bot talks to a recording and you pay for the minute. The answer: it listens to how the line sounds before it starts its pitch.
+CTA: comment BEEP and I send the repo.

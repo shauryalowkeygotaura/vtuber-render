@@ -1,0 +1,3 @@
+Why do most AI voices still sound like robots?
+I wrote paralang, an open source Python library. It measures how something was said: pauses, pace, pitch and loudness, and hands the AI a short tag like tone hesitant. The normal way: the AI reads flat text, so every sentence sounds the same. Mine marks each line with an emotion like warm or excited before it speaks. The answer: they read words and were never told the feeling.
+CTA: comment ROBOT and I send the library.

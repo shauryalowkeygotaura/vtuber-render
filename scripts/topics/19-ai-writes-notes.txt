@@ -1,0 +1,3 @@
+Who writes the notes after an AI answers the phone?
+My open source agent voicezero writes a structured summary after each call and keeps a log. It is written in Python. The normal way: someone types up the call afterwards, or nobody does. The answer: the same AI does, the moment the call ends.
+CTA: comment NOTES and I send the code.

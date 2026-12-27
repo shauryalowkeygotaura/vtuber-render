@@ -1,0 +1,3 @@
+What is actually inside an AI that answers the phone?
+My stack: Pipecat runs the call loop, Silero VAD hears when the caller stops, Groq Whisper listens, a Groq model decides, Deepgram Andromeda speaks. Written in Python. Platform fee: zero dollars a minute. The normal way: people think it is one giant brain. The answer: five small parts passing a sentence along, ears, a brain, a voice, a pause detector and a loop.
+CTA: comment PARTS and I send the map.

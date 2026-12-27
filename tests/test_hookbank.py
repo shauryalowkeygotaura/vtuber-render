@@ -75,3 +75,20 @@ def test_an_empty_groq_reply_does_not_end_the_day(monkeypatch):
     monkeypatch.setattr(hb.hookhunt, "_json", boom)
     assert hb.best_line({"by": "x", "text": "t", "lines": [[0, 3, "AI will take your job."]]}) is None
     assert hb.pairs({"a": {"says": "x"}}, {"t": "q"}, set()) == []
+
+
+def test_a_line_is_cut_on_its_own_words():
+    w = [("How", 0.16, 0.3), ("tell?", 0.4, 2.66), ("Oh,", 2.46, 2.9), ("is", 2.9, 3.0), ("that...", 3.0, 3.4), ("real?", 3.5, 4.0), ("And", 4.1, 4.2)]
+    assert [(x["start"], x["end"], x["text"]) for x in hb.sentences(w)] == [(0.16, 2.46, "How tell?"), (2.46, 4.0, "Oh, is that... real?")]
+
+
+def test_only_sentences_on_our_subjects_are_read():
+    assert hb.on_subject("Hi guys. AI will replace your doctor in ten years. I like cheese a lot today.") == "AI will replace your doctor in ten years."
+    assert not hb.on_subject("I'm gonna have my way with her and drop her in Mexico. He used drugs. The AI in the car saw it.")
+    assert not hb.on_subject("You will never guess what I had for lunch.")
+
+
+def test_subject_beats_raw_views():
+    fun = {"views": 90_000_000, "said": "a machine", "text": ""}
+    ours = {"views": 900_000, "said": "AI voice agents take phone calls and replace jobs", "text": "#ai"}
+    assert hb.worth(ours) > hb.worth(fun)

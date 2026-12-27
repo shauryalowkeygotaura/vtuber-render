@@ -1,0 +1,3 @@
+Why would you teach an AI to breathe?
+I wrote paralang, an open source Python library. It measures how something was said: pauses, pace, pitch and loudness, and hands the AI a short tag like tone hesitant. It adds breathing gaps between sentences and changes the pace of each one. The normal way: a computer voice never stops for air, and you can feel it. The answer: because the pause is what makes it sound human.
+CTA: comment BREATHE and I send the library.

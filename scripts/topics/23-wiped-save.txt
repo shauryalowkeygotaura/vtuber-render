@@ -1,0 +1,3 @@
+What is the worst bug an AI can put in a game?
+I built nightcrew, a studio of 13 AI agents on Groq that pitches, designs, writes and reviews Roblox games. If a player's save fails to load, the game disconnects them and never writes over the save. The normal way: a failed load looks like a new player, and years of progress are gone. The answer: wiping your save, so mine is not allowed to touch it.
+CTA: comment SAVE and I send the repo.

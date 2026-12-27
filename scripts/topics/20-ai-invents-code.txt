@@ -1,0 +1,3 @@
+What do you do when an AI invents code that does not exist?
+I built nightcrew, a studio of 13 AI agents on Groq that pitches, designs, writes and reviews Roblox games. Every file is checked against the real Roblox definitions, and an invented function is rejected and sent back. It gets up to 4 attempts, then the task waits for me. The normal way: you find out when the game crashes. The answer: never trust the model, build the thing that says no.
+CTA: comment REJECT and I send the repo.

@@ -1,0 +1,3 @@
+Will an AI receptionist take your job?
+My stack: Pipecat runs the call loop, Silero VAD hears when the caller stops, Groq Whisper listens, a Groq model decides, Deepgram Andromeda speaks. Written in Python. Platform fee: zero dollars a minute. It answers, asks and books. The normal way: the phone rings after closing and nobody picks up. The answer: it takes the calls nobody was there to answer.
+CTA: comment PHONE and I send the setup.

@@ -1,0 +1,3 @@
+Can an AI notice that you are in a hurry?
+I wrote paralang, an open source Python library. It measures how something was said: pauses, pace, pitch and loudness, and hands the AI a short tag like tone hesitant. One of its tags is rushed, measured against how fast you spoke at the start. The normal way: the agent reads its full script while you look for the hang-up button. The answer: yes, it hears your pace and can keep it short.
+CTA: comment HURRY and I send the repo.

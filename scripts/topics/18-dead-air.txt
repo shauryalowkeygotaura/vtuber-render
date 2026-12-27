@@ -1,0 +1,3 @@
+What should an AI do when the caller goes silent?
+My open source agent voicezero has dead-air protection, tool calling and a log of every call. It is written in Python. The normal way: both sides wait and the caller hangs up. The answer: speak up first, before the silence kills the call.
+CTA: comment SILENCE and I send the code.

@@ -1,0 +1,3 @@
+Do you need to pay a platform to run an AI phone agent?
+My stack: Pipecat runs the call loop, Silero VAD hears when the caller stops, Groq Whisper listens, a Groq model decides, Deepgram Andromeda speaks. Written in Python. Platform fee: zero dollars a minute. The normal way: a hosted platform charges for every minute to run a loop you can run yourself. A real phone line still adds about 0.7 cents a minute. The answer: no, one Python program runs the whole loop.
+CTA: comment LOOP and I send the setup.

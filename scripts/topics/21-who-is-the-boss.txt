@@ -1,0 +1,3 @@
+If AI agents do the work, who is in charge?
+I built nightcrew, a studio of 13 AI agents on Groq that pitches, designs, writes and reviews Roblox games. It stops at three gates and waits for my approval. The normal way: people let one agent run until it breaks something. The answer: a human, at three points where a wrong turn would be expensive.
+CTA: comment GATE and I send the repo.

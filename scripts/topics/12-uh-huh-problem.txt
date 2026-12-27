@@ -1,0 +1,3 @@
+Why does an AI stop talking when you just say uh-huh?
+I wrote paralang, an open source Python library. It measures how something was said: pauses, pace, pitch and loudness, and hands the AI a short tag like tone hesitant. It separates a listener's uh-huh from a real interruption. The normal way: any sound from you makes the agent stop mid-sentence. The answer: it thinks you interrupted, and mine knows the difference.
+CTA: comment UHHUH and I send the repo.

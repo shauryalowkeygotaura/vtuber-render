@@ -1,0 +1,3 @@
+What happens when an AI picks the wrong language on a call?
+My stack: Pipecat runs the call loop, Silero VAD hears when the caller stops, Groq Whisper listens, a Groq model decides, Deepgram Andromeda speaks. Written in Python. Platform fee: zero dollars a minute. Hindi lines are spoken by a Hindi voice on edge-tts, and the switch happens reply by reply. The normal way: one voice reads both languages and the Hindi sounds foreign. The answer: it has to check the language on every single reply.
+CTA: comment HINDI and I send the code.

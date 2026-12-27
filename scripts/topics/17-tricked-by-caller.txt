@@ -1,0 +1,3 @@
+Can a caller trick an AI agent into breaking its rules?
+My open source agent voicezero cleans what the caller says before the model reads it, to block prompt injection. It is written in Python. The normal way: the caller's words go straight into the model's instructions. The answer: yes, unless you treat every caller's words as data and never as orders.
+CTA: comment TRICK and I send the code.

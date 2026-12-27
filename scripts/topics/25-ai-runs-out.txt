@@ -1,0 +1,3 @@
+What happens when your AI runs out of free credits halfway?
+I built nightcrew, a studio of 13 AI agents on Groq that pitches, designs, writes and reviews Roblox games. It saves a checkpoint, stops cleanly and carries on from the same place later. The normal way: the job dies and starts again from zero. The answer: nothing is lost, if you plan for it to stop.
+CTA: comment RESUME and I send the repo.
