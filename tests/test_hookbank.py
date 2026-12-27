@@ -92,3 +92,8 @@ def test_subject_beats_raw_views():
     fun = {"views": 90_000_000, "said": "a machine", "text": ""}
     ours = {"views": 900_000, "said": "AI voice agents take phone calls and replace jobs", "text": "#ai"}
     assert hb.worth(ours) > hb.worth(fun)
+
+
+def test_a_line_that_points_at_nothing_is_not_a_hook():
+    assert hb.VAGUE.match("It gives him the code in ten seconds.") and hb.VAGUE.match("And they never told us.")
+    assert not hb.VAGUE.match("Do you want to know the scariest thing about AI?") and not hb.VAGUE.match("Italy banned it.")

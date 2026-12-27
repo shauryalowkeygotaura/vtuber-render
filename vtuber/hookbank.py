@@ -58,12 +58,13 @@ HOST = re.compile(r"^https://[a-z0-9-]+(\.[a-z0-9-]+)*\.(tiktokcdn(-[a-z]+)?\.co
 # A reel that sells must never open on someone's worst day.
 GRIEF = re.compile(r"suicid|murder|victim|\bdeath|\bdied\b|\bdead\b|kill|funeral|abus|assault|\bwars?\b|shooting|\bshot\b|terroris|genocide|"
                    r"\brap(e|ed|ist)\b|kidnap|abduct|traffick|drug|cartel|stab|\bgun|weapon|cancer|tumou?r|hospital|overdose|prison|"
-                   r"\bsex|porn|nude|naked|have my way|trump|biden|kamala|obama|israel|gaza|palestin|ukrain|russia|\biran|immigra|abortion", re.I)
+                   r"\bsex|porn|nude|naked|have my way|trump|biden|kamala|obama|israel|gaza|palestin|ukrain|russia|\biran|immigra|abortion|militar", re.I)
 # The sentences worth reading: AI, machines, voices, calls, code, work. Views alone picked "guess my job" shows.
 ABOUT = re.compile(r"\bA\.?I\b|artificial intelligence|chat ?gpt|\bgpt|openai|\brobot|\bbots?\b|algorithm|deep ?fake|automat|"
                    r"\bagents?\b|phone calls?|on the phone|call cent|customer service|scam|voice|siri|alexa|computer|software|programm|"
-                   r"\bcod(e|ing|er)|engineer|technolog|machine|silicon valley|start ?up|replace (you|us|jobs|people|workers)|your jobs?\b|"
+                   r"\bcod(e|ing|er)|engineer|technolog|machine|silicon valley|start ?up|replace (you|us|jobs|people|workers)|"
                    r"interrupt|hesitat|accent|\bhindi\b|roblox|video games?", re.I)
+VAGUE = re.compile(r"(and |but |so )?(it|he|she|they|him|her|his|its|these|those)\b", re.I)      # "It gives him the code": who? what?
 PENDING = 800                 # good videos kept for a later day
 
 
@@ -188,7 +189,7 @@ def listen(k: str, c: dict, work: Path) -> list[list]:
     if not stitch._probe(clip)[1]:
         return []
     lines = hookhunt.candidate_lines(hear(stitch._audio_only(clip, LISTEN, d / "a.wav")), horizon=LISTEN)
-    return [[s, e, t] for s, e, t in lines if hookhunt.is_english(t) and len(t.split()) >= 5 and not GRIEF.search(t)]
+    return [[s, e, t] for s, e, t in lines if hookhunt.is_english(t) and len(t.split()) >= 5 and not GRIEF.search(t) and not VAGUE.match(t)]
 
 
 def sweep(state: dict, credits: int, minutes: float, log=print) -> dict[str, dict]:
