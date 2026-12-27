@@ -8,7 +8,7 @@ bot" wall (runs 47370548585, 47371324199). So this PC does only the part that ne
   3. python -m vtuber.hookwriter --last  (Groq script; clip uploaded to the private clip repo)
   4. commit scripts/queue + scripts/stitch-used.jsonl, delete the topic, push
 
-The 10:00 IST GitHub cron renders the queue and opens a review issue. Nothing is ever posted.
+The push starts the GitHub render, which opens a review issue. Nothing is ever posted.
 A topic that fails MAX_FAILS days in a row moves to scripts/topics/failed/.
 
     python scripts/hunt_local.py            # what the task runs
@@ -67,12 +67,22 @@ def read_topic(p: Path) -> tuple[str, str]:
     return lines[0], " ".join(lines[1:])
 
 
+def locked() -> bool:
+    """Another hunt is really running. A killed one leaves its lock behind (2026-12-27): that must not stop the next."""
+    import psutil
+    try:
+        pid, age = int(LOCK.read_text(encoding="utf-8")), dt.datetime.now().timestamp() - LOCK.stat().st_mtime
+        return age < 3 * 3600 and "python" in psutil.Process(pid).name().lower()
+    except (OSError, ValueError, psutil.Error):
+        return False
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dry", action="store_true")
     a = ap.parse_args()
 
-    if LOCK.exists() and (dt.datetime.now().timestamp() - LOCK.stat().st_mtime) < 3 * 3600:
+    if locked():
         log("another hunt is running (lock < 3 h old): exit")
         return 0
     LOCK.parent.mkdir(parents=True, exist_ok=True)
@@ -146,7 +156,7 @@ def _hunt(dry: bool) -> int:
     if c.returncode or p.returncode:
         log(f"FAIL: commit/push: {(c.stderr + p.stderr).strip()[-200:]}")
         return 1
-    log(f"queued + pushed: {', '.join(p.name for p in new)} (renders at the 10:00 IST GitHub run)")
+    log(f"queued + pushed: {', '.join(p.name for p in new)} (GitHub starts rendering now)")
     return 0
 
 
