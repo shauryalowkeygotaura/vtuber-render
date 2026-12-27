@@ -4,7 +4,7 @@ The 2026-12-03 test failed three ways: the clip was AI-generated (AI voice, AI
 office), it wasn't a moment anyone recognises, and its line had nothing to do
 with what the avatar said. So a clip only passes if ALL of these hold:
 
-  1. viral        >= MIN_VIEWS views, a Short (<= MAX_DUR s)
+  1. viral        >= MIN_VIEWS views, any length: only the first HORIZON s are used
   2. unused       its id is not in scripts/stitch-used.jsonl (fresh every time)
   3. clean cut    its opening ends a full sentence inside 1.5-6 s (no "...or speak")
   4. real         vision check on frames: a real person filmed on camera; no AI
@@ -31,6 +31,7 @@ import re
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from vtuber import stitch
@@ -38,7 +39,8 @@ from vtuber import stitch
 ROOT = Path(__file__).resolve().parents[1]
 USED = ROOT / "scripts" / "stitch-used.jsonl"
 MIN_VIEWS = 150_000
-MAX_DUR = 240   # only the opening is used
+MAX_DUR = 3 * 3600   # only the opening is downloaded and used. 240 s left 5 candidates from 12 searches (2026-12-27):
+#                      the famous talking moments are interviews and news pieces
 MIN_SCORE = 8
 MIN_LOOK = 7      # vision: do the frames + line visibly read as the reel's subject?
 VISION = ("qwen/qwen3.8-27b",)
@@ -101,6 +103,7 @@ def queries_for(topic: str, subj: dict | None = None, avoid: list[str] | None = 
 # YouTube results filters (yt-dlp can't read the Shorts shelf, so: short videos sorted by views)
 RECENT = "CAMSBAgEGAE%3D"    # this month, under 4 min, by views: what is trending now
 ALLTIME = "CAMSAhgB"         # under 4 min, by views: the classics everyone has seen
+ANY = ""                     # YouTube's own ranking, any length: interviews, keynotes, news
 RECENT_BOOST = 3             # a this-month clip beats an all-time one with up to 3x its views
 
 
@@ -108,20 +111,24 @@ def search(queries: list[str], per: int = 12, min_views: int = MIN_VIEWS, max_du
     from urllib.parse import quote_plus  # noqa: PLC0415
     exe = shutil.which("yt-dlp")
     cmd = [exe] if exe else [sys.executable, "-m", "yt_dlp"]
-    seen, out = set(), []
-    for q in queries:
-        for sp, boost in ((RECENT, RECENT_BOOST), (ALLTIME, 1)):
-            url = f"https://www.youtube.com/results?search_query={quote_plus(q)}&sp={sp}"
+    jobs = [(q, sp, boost) for q in queries for sp, boost in ((RECENT, RECENT_BOOST), (ALLTIME, 1), (ANY, 1))]
+
+    def one(job: tuple) -> list[dict]:
+        q, sp, _ = job
+        url = f"https://www.youtube.com/results?search_query={quote_plus(q)}" + (f"&sp={sp}" if sp else "")
+        try:
             r = subprocess.run(cmd + [url, "--flat-playlist", "-J", "--no-warnings", "--playlist-end", str(per)],
-                               capture_output=True, text=True, timeout=120)
-            entries = []
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
             if r.returncode == 0:
-                try:
-                    entries = json.loads(r.stdout).get("entries") or []
-                except ValueError:
-                    pass
-            else:
-                print(f"    search failed ({q!r}): {r.stderr.strip()[-160:]}", file=sys.stderr)
+                return json.loads(r.stdout).get("entries") or []
+            print(f"    search failed ({q!r}): {r.stderr.strip()[-160:]}", file=sys.stderr)
+        except (ValueError, subprocess.TimeoutExpired):
+            pass
+        return []
+
+    seen, out = set(), []
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        for (_, _, boost), entries in zip(jobs, ex.map(one, jobs)):
             for e in entries:
                 vid, views, dur = e.get("id") or "", e.get("view_count") or 0, e.get("duration") or 0
                 if not ID.match(vid) or vid in seen or views < min_views or not 0 < dur <= max_dur:

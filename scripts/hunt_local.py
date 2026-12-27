@@ -34,6 +34,7 @@ STATE = ROOT / "output" / "hunt-local.json"     # failure counts per topic (chec
 LOCK = ROOT / "output" / "hunt-local.lock"
 MAX_QUEUE = 2      # never pile up more than 2 unrendered reels
 MAX_FAILS = 3
+TRIES = 3          # topics tried in one day before giving up
 DOPPLER = ["-p", "philosopher-pipeline", "-c", "dev"]
 
 
@@ -110,7 +111,15 @@ def _hunt(dry: bool) -> int:
     if not topics:
         log("no topics in scripts/topics/: nothing to hunt")
         return 0
-    topic_file = topics[0]
+    fails = json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
+    topics.sort(key=lambda p: (fails.get(p.name, 0), p.name))     # one that found no clip waits behind the others
+    for topic_file in topics[:1 if dry else TRIES]:
+        if _one(topic_file, queued, dry) == 0:
+            return 0
+    return 1
+
+
+def _one(topic_file: Path, queued: list[Path], dry: bool) -> int:
     topic, facts = read_topic(topic_file)
     log(f"hunting {topic_file.name}: {topic[:80]}")
     if dry:
