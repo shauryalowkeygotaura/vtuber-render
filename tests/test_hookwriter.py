@@ -54,3 +54,12 @@ def test_promise_comes_early_and_the_reward_is_last():
         assert why in hw.answer_problems(bad, s, vow)[0]
     for missing in ("", "I promise something else.", "The free one books more."):
         assert "no promise" in hw.answer_problems("The free one books more.", s, missing)[0]
+
+
+def test_the_answer_must_not_repeat_an_earlier_line():
+    from vtuber import hookwriter as h
+    old = {"script": "The normal way: the AI reads flat text, so it all sounds the same. I tag every line. Because they read flat text without emotion tags. Comment ROBOT and I send it.",
+           "answer": "Because they read flat text without emotion tags."}
+    assert "repeats" in h.repeat_problems(old)[0]
+    new = {**old, "script": old["script"].replace("Because they read flat text without emotion tags.", "Nobody tells them how to feel."), "answer": "Nobody tells them how to feel."}
+    assert h.repeat_problems(new) == []

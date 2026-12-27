@@ -93,3 +93,13 @@ def test_a_vote_without_real_scene_names_is_no_vote(capsys):
         return json.dumps({"shots": [{"i": 0, "scores": {"best": 9, "second": 6}}, {"i": 1, "scores": {"best": 9}}]})
     assert scenes.cast(["It is listening closely.", "The money is gone."], "", lib, model, hold=True) == ["ear", "cash"]
     assert "fell back to keywords" in capsys.readouterr().err and "EXAMPLE" not in seen[0] and '"cash": 9' in seen[0]
+
+
+def test_one_world_does_not_stay_for_ever():
+    lib = {"ear": "someone listening", "pen": "a pen writes", "door": "a door opens"}
+    line = "word " * 10
+
+    def model(_messages):
+        return json.dumps({"shots": [{"i": 0, "scores": {"ear": 9}}, {"i": 1, "scores": {"pen": 4}},
+                                     {"i": 2, "scores": {"pen": 4}}, {"i": 3, "scores": {"door": 1}}]})
+    assert scenes.cast([line] * 4, "", lib, model, hold=True) == ["ear", "ear", "pen", "pen"]

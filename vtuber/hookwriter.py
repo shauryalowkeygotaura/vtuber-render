@@ -168,6 +168,20 @@ def opening_problems(d: dict) -> list[str]:
     return probs
 
 
+def repeat_problems(d: dict) -> list[str]:
+    """2026-12-27: 'the AI reads flat text' ... 'Because they read flat text': the reward was old news."""
+    stems = lambda s: {w.rstrip("s")[:5] for w in re.findall(r"[a-z]{3,}", s.lower())  # noqa: E731
+                       if w not in {"the", "and", "because", "they", "with", "without", "that", "this", "yes", "from", "for", "your"}}
+    answer = str(d.get("answer", "")).strip()
+    want = stems(answer)
+    for line in re.split(r"(?<=[.!?])\s+", str(d.get("script", "")).strip()):
+        if line.strip() == answer or line.rstrip("\"'").endswith("?") or len(want) < 3:
+            continue
+        if len(want & stems(line)) / len(want) >= 0.6:
+            return [f"the answer only repeats an earlier line: {line[:80]!r}; keep the key fact out of that line, or answer with the result"]
+    return []
+
+
 def answer_problems(answer: str, script: str, promise: str = "") -> list[str]:
     """The promise comes early, the answer is one whole spoken sentence and the last one before the CTA."""
     norm = lambda s: re.sub(r"[^a-z0-9$ ]", "", s.lower()).strip()  # noqa: E731
@@ -286,7 +300,7 @@ def write(topic: str, ref: str = "", facts: str = "", tries: int = 6, stitched: 
         if (why := stale(str(last.get("hook", "")), previous)):
             probs.append("hook not fresh: " + why)
         if not probs:
-            probs = review(last, facts)
+            probs = review(last, facts) + repeat_problems(last)
             if not probs:
                 return last
             if not any(x.startswith("invented") for x in probs) and (spare is None or len(probs) < spare[0]):
