@@ -1,0 +1,3 @@
+Can an AI on the phone hear that you are unsure, not just what you said?
+Voice agents read transcripts, and a transcript loses how something was said. I built paralang, open source, MIT. It measures pauses, pace, pitch and loudness on every turn. It compares each caller to their own first three turns, with no emotion classifier. Then it hands the model a short tag like: tone, hesitant. The answer: yes, from pauses, pace, pitch and loudness.
+CTA: comment TONE and I send the repo.

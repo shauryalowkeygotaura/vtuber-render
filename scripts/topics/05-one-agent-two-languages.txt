@@ -1,0 +1,3 @@
+What happens when the caller switches to Hindi in the middle of the call?
+My stack: Pipecat runs the call loop, Silero VAD hears when the caller stops, Groq Whisper listens, a Groq model decides, Deepgram Andromeda speaks. Written in Python. Platform fee: zero dollars a minute. When the caller speaks Hindi, the agent answers in Hindi, with a different voice for the Hindi lines. The normal way: press one for English, press two for Hindi. The answer: it just switches with you.
+CTA: comment HINDI and I send the setup.

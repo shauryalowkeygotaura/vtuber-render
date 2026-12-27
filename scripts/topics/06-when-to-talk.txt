@@ -1,0 +1,3 @@
+How does an AI know you have finished talking and are not just thinking?
+My stack: Pipecat runs the call loop, Silero VAD hears when the caller stops, Groq Whisper listens, a Groq model decides, Deepgram Andromeda speaks. Written in Python. Platform fee: zero dollars a minute. Silero is a small model with one job: is someone speaking right now, yes or no. Talk too early and it cuts you off, wait too long and it feels dead. paralang, which I built, adapts the silence limit to each caller. The answer: it listens for silence, and learns how long your pauses are.
+CTA: comment PAUSE and I send the setup.

@@ -1,42 +1,84 @@
+import datetime as dt
+import json
+
 import pytest
 
 from scripts import batch
-from test_post import ACC, NAME, NOW, add
+from scripts.post import IST, Problem
+
+NOW = dt.datetime(2026, 12, 28, 13, 45, tzinfo=IST)
 
 
-def test_the_batch_has_the_video_the_captions_and_a_done_button(tmp_path):
-    add(tmp_path)
-    assert batch.build(tmp_path, NOW)[0] == [ACC]
+def reel(d, text="Hello"):
+    d.mkdir(parents=True)
+    (d / "reel.mp4").write_bytes(text.encode())
+    (d / "post.txt").write_text(f"ACCOUNT: revengine.notes\nPOST TO: instagram, facebook, snapchat\nWHEN: next\nSNAPCHAT: short {text}\nCAPTION:\n{text}\n", encoding="utf-8")
+
+
+def fake(tmp_path, have):
+    """GitHub with these artifacts: {kind: [name, ...]}, oldest first."""
+    def listing(kind):
+        return [{"id": f"{kind}#{n}", "name": n, "run": "1", "at": "2026-12-28"} for n in have.get(kind, [])]
+
+    def fetch(kind, art, to):
+        if art["name"] == "broken":
+            return
+        if kind == "reel":
+            reel(to / "ship", art["name"])
+        elif kind == "football":
+            for k, f in (("short", "a-short0"), ("doc", "a-doc")):
+                (to / f"{f}.mp4").write_bytes(art["name"].encode())
+                (to / f"{f}.meta.json").write_text(json.dumps({"asset": f"{f}.mp4", "kind": k, "title": f"T {k}", "description": "D", "tags": ["x"]}))
+        else:
+            (to / "v.mp4").write_bytes(b"long")
+            (to / "manifest.json").write_text(json.dumps({"title": "L", "description": "Music: credit"}))
+    return dict(listing=listing, fetch=fetch)
+
+
+def test_every_folder_is_filled_with_its_own_caption(tmp_path):
+    fresh, _ = batch.build(tmp_path, NOW, **fake(tmp_path, {"reel": ["r1"], "football": ["f1"], "long-form": ["l1"]}))
     t = tmp_path / "today"
-    page = (t / "index.html").read_text(encoding="utf-8")
-    assert (t / f"{ACC}.mp4").read_bytes() == b"video" and "Hello" in page and "short" in page
-    assert f"--done {ACC}" in (t / f"DONE {ACC}.cmd").read_text(encoding="utf-8")
+    assert set(fresh) == set(batch.SLOTS)
+    assert (t / "snapchat" / "reel.txt").read_text().strip() == "short r1"
+    assert (t / "facebook" / "reel.txt").read_text().strip() == "r1"
+    assert {p.name for p in (t / "football").glob("*.mp4")} == {"short-1.mp4", "long-video.mp4"}
+    assert "credit" in (t / "long-form" / "video.txt").read_text()
 
 
-def test_a_reel_comes_back_until_it_is_marked_done(tmp_path):
-    add(tmp_path)
-    batch.build(tmp_path, NOW)
-    assert batch.build(tmp_path, NOW.replace(day=29))[0] == [ACC]
-    batch.done(tmp_path, ACC, NOW.replace(day=29))
-    assert (tmp_path / ACC / "posted" / NAME).is_dir() and "POSTED | by hand" in (tmp_path / ACC / "log.txt").read_text()
-    with pytest.raises(SystemExit):
-        batch.done(tmp_path, ACC, NOW)
-    add(tmp_path, "z-second")
-    assert batch.build(tmp_path, NOW.replace(day=29))[0] == []            # one a day
-    assert batch.build(tmp_path, NOW.replace(day=30))[0] == [ACC]
-    assert not (tmp_path / ACC / "ready" / NAME).exists()
+def test_tomorrow_brings_new_content_and_keeps_the_old(tmp_path):
+    gh = fake(tmp_path, {"reel": ["r1", "r2"], "football": ["old", "new"]})
+    batch.build(tmp_path, NOW, **gh)
+    t = tmp_path / "today"
+    assert (t / "football" / "short-1.mp4").read_bytes() == b"new"
+    assert batch.build(tmp_path, NOW, **gh)[0] == []                       # the same day never swaps
+    assert (t / "facebook" / "reel.mp4").read_bytes() == b"r1"
+    batch.build(tmp_path, NOW + dt.timedelta(days=1), **gh)
+    assert (t / "facebook" / "reel.mp4").read_bytes() == b"r2"
+    assert (tmp_path / "earlier" / "2026-12-28" / "facebook" / "reel.mp4").read_bytes() == b"r1"
+    fresh, notes = batch.build(tmp_path, NOW + dt.timedelta(days=2), **gh)  # nothing new: it stays, and says so
+    assert fresh == [] and (t / "facebook" / "reel.mp4").exists() and any("nothing new" in n for n in notes)
 
 
-def test_drafts_and_later_dates_stay_out(tmp_path):
-    add(tmp_path, sub="drafts")
-    add(tmp_path, "later", when="2026-12-30 15:00")
-    ready, notes = batch.build(tmp_path, NOW)
-    assert ready == [] and "1 in drafts" in notes[0]
+def test_a_hand_made_reel_goes_first(tmp_path):
+    reel(tmp_path / "instagram" / batch.ACC / "ready" / "mine", "mine")
+    batch.build(tmp_path, NOW, **fake(tmp_path, {"reel": ["r1"]}))
+    assert (tmp_path / "today" / batch.ACC / "reel.mp4").read_bytes() == b"mine"
+
+
+def test_a_broken_render_or_no_internet_does_not_empty_the_folder(tmp_path):
+    batch.build(tmp_path, NOW, **fake(tmp_path, {"reel": ["r1"]}))
+    gh = fake(tmp_path, {"reel": ["r1", "broken", "r3"]})
+    _, notes = batch.build(tmp_path, NOW + dt.timedelta(days=1), **gh)
+    assert any("skipped" in n for n in notes) and (tmp_path / "today" / "facebook" / "reel.mp4").read_bytes() == b"r1"
+    batch.build(tmp_path, NOW + dt.timedelta(days=1), **gh)
+    assert (tmp_path / "today" / "facebook" / "reel.mp4").read_bytes() == b"r3"
+
+    def down(kind):
+        raise Problem("wait", "GitHub: offline")
+    _, notes = batch.build(tmp_path, NOW + dt.timedelta(days=2), listing=down, fetch=None)
+    assert any("offline" in n for n in notes) and (tmp_path / "today" / "facebook" / "reel.mp4").read_bytes() == b"r3"
 
 
 def test_captions_cannot_break_the_page(tmp_path):
-    d = add(tmp_path)
-    p = d / "post.txt"
-    p.write_text(p.read_text(encoding="utf-8").replace("Hello", "</textarea><script>x</script>"), encoding="utf-8")
-    batch.build(tmp_path, NOW)
+    batch.build(tmp_path, NOW, **fake(tmp_path, {"reel": ["</textarea><script>x</script>"]}))
     assert "<script>x" not in (tmp_path / "today" / "index.html").read_text(encoding="utf-8")

@@ -31,8 +31,12 @@ Never ship the sample scene unchanged. Skip the skill's paid review step (an out
 ## Say the stack right
 Copy it from `Vault/Resources/voice-stack.md`: Pipecat + Silero + Groq Whisper + Groq LLM + Deepgram Andromeda, edge-tts for Hindi and as the fallback. (Orpheus is the voice of our videos, not of the phone agent.) Never read it off the public voicezero README.
 
-## Finished reels
-`python scripts/ship.py output/x.mp4 --account revengine.notes --caption "..."` puts a reel in `Vault/Deliverables/instagram/revengine.notes/drafts/`. It goes to Instagram, Facebook and Snapchat Spotlight (`--to` leaves one out; Spotlight takes 60 s at most, so keep reels under that). **Shaurya uploads by hand, 2 to 4 pm daily.** The Windows task "Reels to upload" (`scripts/schedule_batch.ps1`, 1:45 pm) runs `scripts/batch.py`: one approved reel per account goes to `instagram/today/` with its captions and a notification; it comes back daily until its DONE button is clicked. Only `ready/` is used: add `--ready` only after Shaurya has watched that reel and said yes.
+## Finished reels and the daily folder
+`Vault/Deliverables/today/` has five folders: `revengine.notes`, `facebook`, `snapchat` (one reel, three captions), `football`, `long-form`. New content every day; yesterday's files move to `Deliverables/earlier/<date>/`. **Shaurya watches and uploads by hand, 2 to 4 pm. Never auto-post.**
+- `scripts/batch.py` fills it (Windows task "Reels to upload", 1:45 and 2:45 pm). GitHub renders; the PC only downloads the finished run artifacts, because GitHub cannot write here.
+- Reel: `scripts/topics/*.txt` (oldest first) -> hook clip hunt on this PC at 8:45 (YouTube blocks GitHub) -> push to `scripts/queue/` starts the GitHub render -> `scripts/ship.py --auto` writes the captions. No topics left means no new reel: add some.
+- Hand-made videos go first: `python scripts/ship.py output/x.mp4 --account revengine.notes --caption "..." --ready`; long ones in `Deliverables/long-form/ready/<name>/` (video, `manifest.json`, `thumbnail.jpg`).
+- GitHub starts timers 3 to 7 hours late: schedule for the night before.
 
 ## The hook: clip asks, answer comes last
 Order: a real clip (`--stitch`) is the question -> the avatar reacts to it and says the answer comes at the end -> what it normally costs (a real number, so the answer has something to beat) -> proof -> the answer, last thing before the CTA -> CTA. The clip keeps playing muted behind the avatar's first line. No question bar, no answer card. `hookwriter.answer_problems` and `review` enforce the order.

@@ -1,96 +1,214 @@
-"""Lay out today's reels for Shaurya to upload by hand between 2 and 4 pm.
+"""Fill Deliverables/today/ with the videos to upload by hand between 2 and 4 pm. New content every day.
 
-    python scripts/batch.py                          # fills Deliverables/instagram/today/ and shows a notification
-    python scripts/batch.py --done revengine.notes   # uploaded: files the reel under posted/ (the DONE buttons do this)
+    today/revengine.notes/  the reel for Instagram        today/football/   the football Shorts + long video
+    today/facebook/         the same reel, its caption    today/long-form/  the format-render video
+    today/snapchat/         the same reel, short caption
 
-Takes one approved reel per account from ready/. A reel that is not marked done comes back the next day.
-today/ is in OneDrive, so the videos and captions can also be opened on a phone.
+The videos are rendered on GitHub (vtuber-render, football-shorts-autopilot, format-render) and wait there as run
+artifacts; this pulls the finished ones down, because GitHub cannot write to this PC. Hand-made videos come first:
+a reel in instagram/revengine.notes/ready/, a long video in long-form/ready/<name>/.
+Yesterday's files move to Deliverables/earlier/<date>/. With nothing new, a folder keeps what it has.
+
+    python scripts/batch.py
 """
 from __future__ import annotations
 
-import argparse
 import datetime as dt
 import html
 import json
+import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 if __package__:
-    from .post import BOX, IST, SLOTS, Problem, log, pick, read_post
+    from .post import IST, Problem, read_post
 else:
-    from post import BOX, IST, SLOTS, Problem, log, pick, read_post
+    from post import IST, Problem, read_post
 
 REPO = Path(__file__).resolve().parents[1]
-WHERE = {"instagram": ("Instagram", "https://www.instagram.com/"), "facebook": ("Facebook", "https://www.facebook.com/reels/create"),
-         "snapchat": ("Snapchat Spotlight", "https://my.snapchat.com/")}
+BOX = REPO.parents[1] / "Deliverables"
+OWNER = "shauryalowkeygotaura"
+SINCE = "2026-12-27"            # older renders are the rejected look, or have the lost-narration bug
+ACC = "revengine.notes"
+SLOTS = {ACC: ("Instagram, @revengine.notes", "https://www.instagram.com/"),
+         "facebook": ("Facebook", "https://www.facebook.com/reels/create"),
+         "snapchat": ("Snapchat Spotlight", "https://my.snapchat.com/"),
+         "football": ("Football, YouTube", "https://studio.youtube.com/"),
+         "long-form": ("Long form, YouTube", "https://studio.youtube.com/")}
+FROM_REEL = (ACC, "facebook", "snapchat")
+SOURCES = {"reel": "vtuber-render", "football": "football-shorts-autopilot", "long-form": "format-render"}
 CSS = """body{font:16px/1.5 system-ui;background:#111;color:#eee;max-width:1000px;margin:32px auto;padding:0 16px}
-section{display:grid;grid-template-columns:260px 1fr;gap:24px;border-top:1px solid #444;padding:24px 0}video{width:260px;border-radius:8px}
+section{border-top:1px solid #444;padding:16px 0}div{display:grid;grid-template-columns:260px 1fr;gap:24px;margin:16px 0}video{width:260px;border-radius:8px}
 textarea{width:100%;box-sizing:border-box;background:#1c1c1c;color:#eee;border:1px solid #444;border-radius:6px;padding:8px;font:14px/1.4 system-ui}
-button{padding:6px 14px;margin:4px 0 14px;cursor:pointer}a{color:#8cf}@media(max-width:700px){section{grid-template-columns:1fr}}"""
+button{padding:6px 14px;margin:4px 0;cursor:pointer}a{color:#8cf}@media(max-width:700px){div{grid-template-columns:1fr}}"""
 JS = """function cp(b){const t=b.previousElementSibling;t.select();document.execCommand('copy');b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1500)}"""
 
 
-def page(items: list[tuple[str, dict]], notes: list[str], day: str) -> str:
-    e, out = html.escape, []
-    for acc, post in items:
-        blocks = []
-        for p in post["to"]:
-            text = post["snap"] if p == "snapchat" else post["text"]
-            blocks.append(f'<h3><a href="{WHERE[p][1]}" target="_blank" rel="noopener">{WHERE[p][0]}</a></h3>'
-                          f'<textarea readonly rows="{2 if p == "snapchat" else 7}">{e(text)}</textarea><button onclick="cp(this)">Copy</button>')
-        out.append(f'<section><div><video src="{e(acc)}.mp4" controls preload="metadata"></video><p>{e(acc)}.mp4</p></div>'
-                   f'<div><h2>@{e(acc)}</h2>{"".join(blocks)}<p>All uploaded? Double-click <b>DONE {e(acc)}.cmd</b> in this folder.</p></div></section>')
-    body = "".join(out) or "<p>No approved reels today.</p>"
-    return (f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Upload {day}</title>'
-            f"<style>{CSS}</style><h1>Upload between 2 and 4 pm, {day}</h1>{body}{''.join(f'<p>{e(n)}</p>' for n in notes)}<script>{JS}</script></html>")
+def _gh(*args: str, timeout: int = 60) -> str:
+    r = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if r.returncode != 0:
+        raise Problem("wait", f"GitHub: {r.stderr.strip()[-160:]}")
+    return r.stdout
 
 
-def build(root: Path, now: dt.datetime) -> tuple[list[str], list[str]]:
-    """Refill today/. Returns the accounts with a reel and the notes."""
-    today = root / "today"
+def artifacts(kind: str) -> list[dict]:
+    """Finished renders on GitHub, oldest first."""
+    raw = json.loads(_gh("api", f"repos/{OWNER}/{SOURCES[kind]}/actions/artifacts?per_page=30"))["artifacts"]
+    return sorted(({"id": f"{SOURCES[kind]}#{a['id']}", "name": a["name"], "run": str(a["workflow_run"]["id"]), "at": a["created_at"]}
+                   for a in raw if not a["expired"] and a["created_at"] >= SINCE), key=lambda a: a["at"])
+
+
+def download(kind: str, art: dict, to: Path) -> None:
+    _gh("run", "download", art["run"], "-R", f"{OWNER}/{SOURCES[kind]}", "-n", art["name"], "-D", str(to), timeout=900)
+
+
+# ── one finished item -> {slot: [(file name, source, caption)]} ─────────────────────────────────────────────────────
+def unpack_reel(d: Path) -> dict[str, list]:
+    post = next(iter(sorted(d.rglob("post.txt"))), None)
+    if not post:
+        raise Problem("fail", "the render has no post.txt")
+    p = read_post(post.parent, ACC)
+    slots = {"instagram": ACC, "facebook": "facebook", "snapchat": "snapchat"}
+    return {slots[x]: [("reel", post.parent / "reel.mp4", p["snap"] if x == "snapchat" else p["text"])] for x in p["to"]}
+
+
+def unpack_football(d: Path) -> dict[str, list]:
+    out = []
+    for m in sorted(d.rglob("*.meta.json"), key=lambda m: ("-doc" in m.name, m.name)):
+        x = json.loads(m.read_text(encoding="utf-8"))
+        video = m.with_name(Path(x["asset"]).name)
+        if video.is_file():
+            n = "long-video" if x["kind"] == "doc" else f"short-{len(out) + 1}"
+            out.append((n, video, f"{x['title']}\n\n{x['description']}\n\nTags: {', '.join(x['tags'])}"))
+    if not out:
+        raise Problem("fail", "the football render holds no videos")
+    return {"football": out}
+
+
+def unpack_long(d: Path) -> dict[str, list]:
+    for m in sorted(d.rglob("manifest.json")):
+        x = json.loads(m.read_text(encoding="utf-8"))
+        videos = sorted(m.parent.glob("*.mp4"), key=lambda v: -v.stat().st_size)
+        if videos:
+            return {"long-form": [("video", videos[0], f"{x['title']}\n\n{x['description']}")]}
+    raise Problem("fail", "the long video has no manifest.json")
+
+
+UNPACK = {"reel": unpack_reel, "football": unpack_football, "long-form": unpack_long}
+
+
+def local(kind: str, box: Path) -> list[Path]:
+    root = {"reel": box / "instagram" / ACC / "ready", "long-form": box / "long-form" / "ready"}.get(kind)
+    return sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")) if root and root.is_dir() else []
+
+
+def _copy(src: Path, dest: Path) -> None:
+    """The same file under a second name where the disk allows it: a long video is 700 MB."""
+    try:
+        os.link(src, dest)
+    except OSError:
+        shutil.copy2(src, dest)
+
+
+def _put(slot_dir: Path, items: list) -> None:
+    """Built aside, then swapped in, so a half-copied video is never in the folder."""
+    part = slot_dir.with_name(f".{slot_dir.name}.part")
+    shutil.rmtree(part, ignore_errors=True)
+    part.mkdir(parents=True)
+    for name, src, text in items:
+        _copy(src, part / f"{name}.mp4")
+        (part / f"{name}.txt").write_text(text + "\n", encoding="utf-8")
+        for pic in (src.with_name("cover.jpg"), src.with_name("thumbnail.jpg"), *src.parent.glob("*-thumb.jpg")):
+            if pic.is_file() and name in ("reel", "video", "long-video"):
+                shutil.copy2(pic, part / f"{name}.jpg")
+    if slot_dir.exists():
+        shutil.rmtree(slot_dir)          # holds nothing by now but the "nothing yet" note
+    part.rename(slot_dir)
+
+
+def _retire(today: Path, slot: str, day: str) -> None:
+    d = today / slot
+    if not any(d.glob("*.mp4")):
+        return
+    dest = today.parent / "earlier" / day / slot
+    while dest.exists():
+        dest = dest.with_name(dest.name + "-2")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(d), str(dest))
+
+
+def build(box: Path, now: dt.datetime, listing=artifacts, fetch=download) -> tuple[list[str], list[str]]:
+    """Returns the slots that got new content in this run, and notes."""
+    today, day = box / "today", f"{now:%Y-%m-%d}"
     today.mkdir(parents=True, exist_ok=True)
-    for old in today.iterdir():                     # only names this script writes
-        if old.name in ("index.html", "batch.json") or old.stem.removeprefix("DONE ") in SLOTS:
-            old.unlink()
-    items, notes = [], []
-    for acc in SLOTS:
-        try:
-            folder = pick(root / acc, now.replace(hour=16, minute=0), "00:00")
-            post = read_post(folder, acc) if folder else None
-        except Problem as e:
-            notes.append(f"{acc}: {e}")
-            continue
-        drafts = [d for d in (root / acc / "drafts").glob("*") if d.is_dir() and not d.name.startswith(".")]
-        if drafts:
-            notes.append(f"{acc}: {len(drafts)} in drafts, waiting for you to watch")
-        if not post:
-            continue
-        shutil.copy2(folder / "reel.mp4", today / f"{acc}.mp4")
-        if (folder / "cover.jpg").is_file():
-            shutil.copy2(folder / "cover.jpg", today / f"{acc}.jpg")
-        (today / f"{acc}.txt").write_text(f"{post['text']}\n\n\nSNAPCHAT:\n{post['snap']}\n", encoding="utf-8")
-        (today / f"DONE {acc}.cmd").write_text(f'@cd /d "{REPO}"\r\n@python scripts\\batch.py --done {acc}\r\n@pause\r\n', encoding="utf-8", newline="")
-        items.append((acc, post))
-    (today / "index.html").write_text(page(items, notes, f"{now:%d %b %Y}"), encoding="utf-8")
-    (today / "batch.json").write_text(json.dumps({a: p["dir"].name for a, p in items}), encoding="utf-8")
-    return [a for a, _ in items], notes
+    sf = today / ".state.json"
+    st = json.loads(sf.read_text(encoding="utf-8")) if sf.exists() else {"used": [], "since": {}}
+    fresh, notes = [], []
+    for kind in SOURCES:
+        slots = FROM_REEL if kind == "reel" else (kind,)
+        if any(st["since"].get(s) == day for s in slots):
+            continue                                     # today's is already here; the next one is for tomorrow
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            try:
+                mine = [p for p in local(kind, box) if p.name not in st["used"]]
+                if mine:
+                    key, src = mine[0].name, mine[0]
+                else:
+                    todo = [a for a in listing(kind) if a["id"] not in st["used"]]
+                    if not todo:
+                        continue
+                    art = todo[-1] if kind == "football" else todo[0]      # football: only the newest is worth it
+                    if kind == "football":
+                        st["used"] += [a["id"] for a in todo[:-1]]
+                    key, src = art["id"], Path(tmp)
+                    fetch(kind, art, src)
+                try:
+                    got = UNPACK[kind](src)
+                except (Problem, ValueError, KeyError, TypeError) as e:
+                    st["used"].append(key)               # a broken render must not block the next one
+                    raise Problem("fail", f"{key} skipped: {e}") from None
+                for s in slots:
+                    _retire(today, s, st["since"].get(s, day))
+                    st["since"].pop(s, None)
+                    if s in got:
+                        _put(today / s, got[s])
+                        st["since"][s] = day
+                        fresh.append(s)
+                st["used"].append(key)
+            except (Problem, OSError, subprocess.TimeoutExpired) as e:
+                notes.append(f"{kind}: {e}")
+            finally:
+                sf.write_text(json.dumps(st, indent=1), encoding="utf-8")
+    for s in SLOTS:
+        (today / s).mkdir(exist_ok=True)
+        note = today / s / "NOTHING YET.txt"
+        if any((today / s).glob("*.mp4")):
+            note.unlink(missing_ok=True)
+            if st["since"].get(s) != day:
+                notes.append(f"{s}: nothing new, still the video from {st['since'].get(s, 'earlier')}")
+        else:
+            note.write_text("No finished video for this folder yet. It fills by itself when one is rendered.\n", encoding="utf-8")
+            notes.append(f"{s}: nothing yet")
+    (today / "index.html").write_text(page(today, notes, f"{now:%d %b %Y}"), encoding="utf-8")
+    return fresh, notes
 
 
-def done(root: Path, acc: str, now: dt.datetime) -> str:
-    listed = root / "today" / "batch.json"
-    batch = json.loads(listed.read_text(encoding="utf-8")) if listed.exists() else {}
-    name = batch.get(acc)
-    src = root / acc / "ready" / str(name)
-    if not name or not src.is_dir():
-        raise SystemExit(f"{acc}: nothing waiting to be marked as uploaded")
-    (root / acc / "posted").mkdir(exist_ok=True)
-    shutil.move(str(src), str(root / acc / "posted" / name))
-    log(root / acc, now, "POSTED", "by hand", name)
-    batch.pop(acc)
-    listed.write_text(json.dumps(batch), encoding="utf-8")
-    return f"{acc}: {name} is filed as posted"
+def page(today: Path, notes: list[str], day: str) -> str:
+    e, out = html.escape, []
+    for s, (label, link) in SLOTS.items():
+        rows = []
+        for v in sorted((today / s).glob("*.mp4")):
+            text = v.with_suffix(".txt").read_text(encoding="utf-8").strip()
+            rows.append(f'<div><video src="{e(s)}/{e(v.name)}" controls preload="metadata"></video><p>{e(s)}/{e(v.name)}<br>'
+                        f'<textarea readonly rows="8">{e(text)}</textarea><button onclick="cp(this)">Copy</button></p></div>')
+        out.append(f'<section><h2><a href="{link}" target="_blank" rel="noopener">{e(label)}</a></h2>{"".join(rows) or "<p>Nothing yet.</p>"}</section>')
+    return (f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Upload {day}</title>'
+            f"<style>{CSS}</style><h1>Upload between 2 and 4 pm, {day}</h1><p>Watch each one before you upload it.</p>"
+            f"{''.join(out)}{''.join(f'<p>{e(n)}</p>' for n in notes)}<script>{JS}</script></html>")
 
 
 def toast(title: str, text: str, link: str) -> None:
@@ -112,16 +230,11 @@ def toast(title: str, text: str, link: str) -> None:
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--done", choices=list(SLOTS), metavar="ACCOUNT")
-    a = ap.parse_args()
     now = dt.datetime.now(IST)
     if sys.stdout is None:                          # started by the daily schedule, without a console
         sys.stdout = (REPO / "output" / "batch.log").open("a", encoding="utf-8")
-    if a.done:
-        print(done(BOX, a.done, now))
-        sys.exit(0)
-    ready, notes = build(BOX, now)
-    print(f"{now:%Y-%m-%d %H:%M} ready: {', '.join(ready) or 'none'}", *notes, sep="\n")
-    toast(f"{len(ready)} reel{'s' * (len(ready) != 1)} to upload, 2 to 4 pm" if ready else "No approved reels for today",
-          ", ".join(ready) if ready else ("; ".join(notes) or "Nothing in drafts either"), (BOX / "today" / "index.html").as_uri())
+    fresh, notes = build(BOX, now)
+    print(f"{now:%Y-%m-%d %H:%M} new: {', '.join(fresh) or 'none'}", *notes, sep="\n")
+    if fresh or now.hour < 14:                       # the second run of the day only speaks up when it found something
+        toast(f"{len(fresh)} of {len(SLOTS)} folders have new videos", ", ".join(fresh) or "Nothing new was rendered since yesterday",
+              (BOX / "today" / "index.html").as_uri())

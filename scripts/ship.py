@@ -68,6 +68,18 @@ def snap_caption(body: str, tags: str) -> str:
     return text + credit
 
 
+def auto_caption(edit: dict, used: list[dict]) -> str:
+    """The caption of a reel rendered unattended: its opening, its comment request, and the credits the licences ask for."""
+    from vtuber import score
+    said = [x.strip() for x in re.split(r"(?<=[.?!])\s+", edit["script"].strip()) if x.strip()]
+    clip = next((u["id"] for u in reversed(used) if u.get("hook") and u["hook"].strip()[:30] == edit["script"].strip()[:30]), "")
+    lines = [" ".join(said[:2]), "", said[-1], ""]
+    if re.fullmatch(r"[A-Za-z0-9_-]{11}", clip):
+        lines.append(f"Clip: youtu.be/{clip}")
+    lines.append(score.credit(edit["beats"]))
+    return "\n".join(lines).strip() + "\n#voiceai #aiagents #python #buildinpublic"
+
+
 def check_when(when: str) -> str:
     if when == "next":
         return when
@@ -120,11 +132,19 @@ if __name__ == "__main__":
     ap.add_argument("video", type=Path)
     ap.add_argument("--account", required=True, choices=ACCOUNTS)
     ap.add_argument("--when", default="next", help='"next" or "YYYY-MM-DD HH:MM", India time')
-    ap.add_argument("--caption", required=True, help="text, or a path to a .txt")
+    cap = ap.add_mutually_exclusive_group(required=True)
+    cap.add_argument("--caption", help="text, or a path to a .txt")
+    cap.add_argument("--auto", type=Path, metavar="edits/x.json", help="write the caption from the reel's own script (GitHub runs)")
+    ap.add_argument("--box", type=Path, default=BOX, help="another place for the account folders")
     ap.add_argument("--ready", action="store_true", help="post.py may post it")
     ap.add_argument("--to", default=",".join(PLATFORMS), help="instagram,facebook,snapchat")
     ap.add_argument("--cover-at", type=float, default=1.0)
     a = ap.parse_args()
+    if a.auto:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        log = Path(__file__).with_name("stitch-used.jsonl")
+        a.caption = auto_caption(json.loads(a.auto.read_text(encoding="utf-8")),
+                                 [json.loads(x) for x in log.read_text(encoding="utf-8").splitlines() if x.strip()])
     text = Path(a.caption).read_text(encoding="utf-8") if a.caption.endswith(".txt") and Path(a.caption).is_file() else a.caption
-    print(ship(a.video, text, a.account, a.ready, a.when, a.cover_at, to=tuple(p.strip() for p in a.to.split(","))))
+    print(ship(a.video, text, a.account, a.ready, a.when, a.cover_at, a.box, to=tuple(p.strip() for p in a.to.split(","))))
     sys.exit(0)

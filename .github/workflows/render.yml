@@ -5,9 +5,14 @@
 name: render
 
 on:
-  # 04:30 UTC = 10:00 IST daily: the reel is ready well before the 7-9 PM IST Reels/Shorts peak.
+  # A script lands in scripts/queue/ (the hunt on Shaurya's PC pushes it): render it straight away.
+  push:
+    branches: [main]
+    paths: ["scripts/queue/*.txt"]
+  # Second chance for a render that failed. GitHub starts timers 3 to 7 hours late, so this one is early:
+  # 01:23 IST, done well before the 13:45 IST upload folder.
   schedule:
-    - cron: "30 4 * * *"
+    - cron: "53 19 * * *"
   workflow_dispatch:
     inputs:
       script:
@@ -36,10 +41,10 @@ on:
         required: false
         default: "3"
       background:
-        description: "scenes (a cinematic scene per line), explain (drawn word graphics) or none (avatar only)"
+        description: "take (one continuous shot), scenes (a clip per line, with cuts), explain (drawn word graphics) or none (avatar only)"
         type: choice
-        options: [scenes, explain, none]
-        default: scenes
+        options: [take, scenes, explain, none]
+        default: take
       hunt:
         description: "Hunt on CI (experimental: YouTube blocks downloads from GitHub, use scripts/hunt_local.py). The reel point."
         required: false
@@ -67,8 +72,9 @@ env:
   IN_TTS: ${{ inputs.tts || 'orpheus' }}
   IN_SPEED: ${{ inputs.speed || '1.5' }}
   IN_WORKERS: ${{ inputs.workers || '3' }}
-  IN_BACKGROUND: ${{ inputs.background || 'scenes' }}
+  IN_BACKGROUND: ${{ inputs.background || 'take' }}
   IN_STITCH: ${{ inputs.stitch || '' }}
+  AUTO: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   render:
@@ -88,7 +94,7 @@ jobs:
           HAS_GROQ: ${{ secrets.GROQ_API_KEY != '' || secrets.GROQ_API_KEYS != '' }}
         run: |
           set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+          if [ "$AUTO" = "true" ]; then
             if [ "$HAS_GROQ" != "true" ]; then
               echo "::notice::GROQ secrets not set yet: scheduled render skipped"; echo "SKIP=true" >> "$GITHUB_ENV"; exit 0
             fi
@@ -99,7 +105,7 @@ jobs:
               echo "::notice::scripts/queue/ is empty: nothing to render (did the local hunt run?)"; echo "SKIP=true" >> "$GITHUB_ENV"; exit 0
             fi
           fi
-          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ -n "$IN_FILE" ]; then
+          if [ "$AUTO" = "true" ] && [ -n "$IN_FILE" ]; then
             IN_NAME=$(basename "$IN_FILE" .txt)
             echo "IN_NAME=$IN_NAME" >> "$GITHUB_ENV"
             echo "QUEUED=$IN_FILE" >> "$GITHUB_ENV"
@@ -113,7 +119,7 @@ jobs:
           mkdir -p work
           [[ "$IN_TTS" =~ ^orpheus$ ]] || { echo "::error::tts must be orpheus"; exit 1; }
           [[ "$IN_NAME" =~ ^[a-z0-9][a-z0-9-]{0,59}$ ]] || { echo "::error::name must be a-z 0-9 -"; exit 1; }
-          [[ "$IN_BACKGROUND" =~ ^(scenes|explain|none)$ ]] || { echo "::error::background must be scenes, explain or none"; exit 1; }
+          [[ "$IN_BACKGROUND" =~ ^(take|scenes|explain|none)$ ]] || { echo "::error::background must be take, scenes, explain or none"; exit 1; }
           [[ "$IN_SPEED" =~ ^(1(\.[0-9]{1,2})?|2(\.0{1,2})?)$ ]] || { echo "::error::speed must be 1.0-2.0"; exit 1; }
           [[ "$IN_WORKERS" =~ ^[1-4]$ ]] || { echo "::error::workers must be 1-4"; exit 1; }
           if [ -n "$IN_STITCH" ]; then
@@ -182,6 +188,30 @@ jobs:
           if [ -d /tmp/memes/stitch ]; then mkdir -p work/stitch && cp /tmp/memes/stitch/*.mp4 work/stitch/ 2>/dev/null || true; fi
           echo "memes: $(ls assets/sfx/memes/*.mp3 | wc -l) clips"
 
+      # The one-take look: the drawing engine (pinned in skills.lock.json) driving the runner's own Chrome.
+      - uses: actions/setup-node@v4
+        if: env.SKIP != 'true'
+        with:
+          node-version: "24"
+
+      - name: Drawing engine
+        if: env.SKIP != 'true' && env.IN_BACKGROUND == 'take'
+        run: |
+          set -euo pipefail
+          python scripts/install_skills.py --only doorlessai/explainer-video
+          cd vendor/skill-repos/doorlessai_explainer-video
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.65.2 three@0.170.0
+          google-chrome --version
+          cd - >/dev/null
+          python -c "from vtuber import take; assert take.ready(), 'the one-take look is not available'"
+
+      - name: Music
+        if: env.SKIP != 'true'
+        uses: actions/cache@v4
+        with:
+          path: assets/music/themes
+          key: music-themes-v1
+
       - name: Face model
         if: env.SKIP != 'true'
         run: |
@@ -235,6 +265,10 @@ jobs:
           ls -la output
           test -s "output/$IN_NAME.mp4"
           [ -s "output/$IN_NAME.mix.wav" ] || echo "::warning::soundtrack mix failed: this reel has the DRY voice only (see 'soundtrack failed' above)"
+          # reel + cover + captions, laid out the way scripts/batch.py on the PC picks them up
+          SECS=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "output/$IN_NAME.mp4")
+          TO=$(awk -v s="$SECS" 'BEGIN{print "instagram" (s<=90?",facebook":"") (s<=60?",snapchat":"")}')
+          python scripts/ship.py "output/$IN_NAME.mp4" --account revengine.notes --auto "edits/$IN_NAME.json" --box output/ship --to "$TO"
 
       - uses: actions/upload-artifact@v4
         id: artifact
@@ -242,8 +276,8 @@ jobs:
         with:
           name: ${{ env.IN_NAME }}-${{ github.run_number }}
           path: |
-            output/*.mp4
-            edits/*.json
+            output/ship/**
+            edits/${{ env.IN_NAME }}.json
           if-no-files-found: warn
           retention-days: 14
 
@@ -272,6 +306,7 @@ jobs:
             echo "- Download: $ARTIFACT_URL (mp4 + edit plan, kept 14 days)"
             echo "- Run: $RUN_URL"
             echo
+            echo "It shows up by itself in Deliverables/today on the PC (scripts/batch.py)."
             echo "**Review:** watch it; fix the plan in edits/ and re-render if needed. Post by hand (IG/YT picker for trending audio)."
             echo "If it uses Clash meme clips, the caption needs the Supercell Fan Content Policy line."
             echo
@@ -297,7 +332,7 @@ jobs:
           git pull -q --rebase && git push -q
 
       - name: Mark queued script done
-        if: success() && github.event_name == 'schedule' && env.SKIP != 'true' && env.QUEUED != ''
+        if: success() && env.AUTO == 'true' && env.SKIP != 'true' && env.QUEUED != ''
         run: |
           set -euo pipefail
           mkdir -p scripts/done

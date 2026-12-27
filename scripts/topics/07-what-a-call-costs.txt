@@ -1,0 +1,3 @@
+What does one minute of an AI phone call really cost?
+My stack: Pipecat runs the call loop, Silero VAD hears when the caller stops, Groq Whisper listens, a Groq model decides, Deepgram Andromeda speaks. Written in Python. Platform fee: zero dollars a minute. The normal way: hosted platforms bill for every minute, and a thousand minutes can cost three hundred dollars. My platform fee is zero. A real phone line still adds about 0.7 cents a minute. The answer: under one cent a minute.
+CTA: comment CENT and I send the breakdown.
