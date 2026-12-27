@@ -212,12 +212,13 @@ jobs:
           cd - >/dev/null
           python -c "from vtuber import take; assert take.ready(), 'the one-take look is not available'"
 
+      # The free music site cuts its downloads short here, so reels had one flat bed and no silence (found 2026-12-27).
       - name: Music
         if: env.SKIP != 'true'
-        uses: actions/cache@v4
-        with:
-          path: assets/music/themes
-          key: music-themes-v1
+        run: |
+          mkdir -p assets/music/themes
+          if [ -d /tmp/memes/themes ]; then cp /tmp/memes/themes/*.mp3 assets/music/themes/; fi
+          python -c "from vtuber import score; m = [k for k in score.SECTIONS if not score.track(k)]; print(f'::warning::no music for {m}: one flat bed, no silence' if m else 'music: all sections')"
 
       - name: Face model
         if: env.SKIP != 'true'
