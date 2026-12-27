@@ -95,6 +95,10 @@ def cast(lines: list[str], script: str = "", library: dict[str, str] | None = No
             answer = lines[i - 1].rstrip().endswith("?") and len(lines[i].split()) <= 4
             if answer or (len(lines[i].split()) <= 2 and max(marks.get(i, {}).values(), default=0) < 8):
                 held.add(i - 1 if answer else i)
+        for i in range(1, len(lines)):           # nothing in the library shows this line: stay put, never cut to a random world
+            if i in marks and max(marks[i].values(), default=0) < 5 and i not in held and i - 1 not in held \
+                    and ranked[i][0] != "comment" and not lines[i - 1].rstrip().endswith("?"):
+                held.add(i)
     # The strongest match is served first, so a so-so line cannot take the scene another line is about.
     claims = [(11 if n == "comment" and re.search(r"\bcomment\b", lines[i], re.I) else v, -i, n)
               for i, m in marks.items() for n, v in ({**m, "comment": 11} if ranked[i][0] == "comment" else m).items()]

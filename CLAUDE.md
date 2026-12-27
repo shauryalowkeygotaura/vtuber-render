@@ -34,7 +34,8 @@ Copy it from `Vault/Resources/voice-stack.md`: Pipecat + Silero + Groq Whisper +
 ## Finished reels and the daily folder
 `Vault/Deliverables/today/` has five folders: `revengine.notes`, `facebook`, `snapchat` (one reel, three captions), `football`, `long-form`. New content every day; yesterday's files move to `Deliverables/earlier/<date>/`. **Shaurya watches and uploads by hand, 2 to 4 pm. Never auto-post.**
 - `scripts/batch.py` fills it (Windows task "Reels to upload", 1:45 and 2:45 pm). GitHub renders; the PC only downloads the finished run artifacts, because GitHub cannot write here.
-- Reel: `scripts/topics/*.txt` (oldest first) -> hook clip hunt on this PC at 8:45 (YouTube blocks GitHub) -> push to `scripts/queue/` starts the GitHub render -> `scripts/ship.py --auto` writes the captions. No topics left means no new reel: add some.
+- Reel: GitHub does it all. `scripts/topics/*.txt` (question, true facts, CTA) + the **hook bank** -> `vtuber/hookbank.py --pick` takes the best saved clip and topic -> script -> one-take render -> `ship.py --auto` writes captions with the clip's credit. No topics left means no new reel: add some.
+- Hook bank: `hooks/` in the PRIVATE repo `vtuber-render-memes`, stocked daily by its `stock.yml` (`hookbank --stock`, Tapline credits, ends 2027-01-30). Never put the clips in this public repo. `scripts/hunt_local.py` (YouTube, on the PC) is only the backup.
 - Hand-made videos go first: `python scripts/ship.py output/x.mp4 --account revengine.notes --caption "..." --ready`; long ones in `Deliverables/long-form/ready/<name>/` (video, `manifest.json`, `thumbnail.jpg`).
 - GitHub starts timers 3 to 7 hours late: schedule for the night before.
 

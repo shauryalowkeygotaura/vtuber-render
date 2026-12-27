@@ -96,3 +96,24 @@ def test_ship_keeps_long_reels_off_snapchat(video, tmp_path, monkeypatch):
         ship.ship(video, "hi", "revengine.notes", box=tmp_path)
     post = (ship.ship(video, "hi", "revengine.notes", box=tmp_path, to=("instagram", "facebook")) / "post.txt").read_text(encoding="utf-8")
     assert "POST TO: instagram, facebook\n" in post and "SNAPCHAT" not in post
+
+
+def test_the_opening_asks_and_never_gives_the_answer_away():
+    from vtuber.hookwriter import opening_problems
+    bad = {"script": "Learning algorithm? My AI agents reject invented functions. Watch till the end.",
+           "answer": "Yes, they reject invented functions automatically."}
+    assert len(opening_problems(bad)) == 2
+    good = {"script": "That caller is an AI. So what does it cost me to run my own? Stay, I'll tell you at the end.",
+            "answer": "My platform fee is zero dollars a minute."}
+    assert not opening_problems(good)
+
+
+def test_every_world_can_be_drawn_and_handed_over():
+    import json
+    import re
+    from vtuber import take
+    page = take.PAGE.read_text(encoding="utf-8")
+    drawn = set(re.findall(r"^  (\w+): \{ dur:", page, re.M)) | take.VIDEOS | {"comment"}
+    carry = set(re.findall(r"^  (\w+): \{ (?:in|out):", page, re.M)) | {"comment"}
+    names = {k for k, v in json.loads((take.ROOT / "assets/scenes/looks.json").read_text(encoding="utf-8")).items() if isinstance(v, str)}
+    assert names <= drawn and names <= carry

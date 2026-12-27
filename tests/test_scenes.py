@@ -75,3 +75,10 @@ def test_avatar_moves_under_the_scene_and_split_lines_share_it(monkeypatch, tmp_
     assert clips == [None, (("s0", 2.5), 0), (("s0", 2.5), 1), (("s1", 1.5), 0.0)]
     assert [b["spot"] for b in beats] == ["center", "under_left", "under_left", "under_right"]
     assert beats[1]["enter"] == "peek_from_bottom"
+
+
+def test_a_line_nothing_shows_stays_in_the_world_it_is_in():
+    lib = {n: n for n in ("cash", "pause", "tag", "ear")}
+    lines = ["A thousand minutes cost a lot.", "My uncle likes this kind of thing.", "Silero waits for the pause."]
+    marks = [{"cash": 9}, {"tag": 3, "ear": 2}, {"pause": 10}]
+    assert scenes.cast(lines, "", lib, chat([{"i": i, "scores": m} for i, m in enumerate(marks)]), hold=True) == ["cash", "cash", "pause"]

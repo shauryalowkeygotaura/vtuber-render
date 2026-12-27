@@ -72,10 +72,14 @@ Rules, from a creator who grew to a million followers:
       lands after "a thousand minutes can cost you three hundred dollars"). No number in FACTS: say it plainly.
    d. PROOF: 3-5 short sentences of what you built, tried or measured, each one getting closer. One pattern
       break in here ("wait", a quick self-correction).
-   e. ANSWER, the reward: the LAST sentence before the CTA, 2-14 words. It answers the hook's question
+   e. ANSWER, the reward: the LAST sentence before the CTA, 6-14 words. It answers the hook's question
       directly and concretely: name the thing, the number or yes/no. Someone who heard only the hook and this
-      line would be satisfied. Never "it depends", never a tease. Nothing before it may give it away.
+      line would be satisfied. Never "it depends", never a tease. Nothing before it may give it away,
+      and it must say something NEW: never the hook again in other words.
    f. CTA (rule 5).
+   Every sentence follows from the one before it, so a stranger who knows no jargon can retell it: first WHAT
+   the thing is in plain words, then what it does, then why that matters. Name the project once, never as a bare
+   name ("I built a crew of 13 AI agents that makes games", not "Nightcrew runs 13 agents on Groq").
 4. Spoken style, contractions, short sentences, Indian-English casual is fine. 75-120 words total.
    No em dashes, no hashtags, no stage directions, no emojis.
 5. End with a comment CTA: 'comment <ONE WORD> and I'll send you <the thing>.'
@@ -129,6 +133,7 @@ def check(d: dict, facts: str = "") -> list[str]:
     if not str(d.get("question", "")).strip():
         probs.append("no viewer question named: the hook must raise one")
     probs += answer_problems(str(d.get("answer", "")), script, str(d.get("promise", "")))
+    probs += opening_problems(d)
     n = len(script.split())
     if not 60 <= n <= 125:
         probs.append(f"script is {n} words, want 70-110")
@@ -138,6 +143,26 @@ def check(d: dict, facts: str = "") -> list[str]:
         probs.append("no comment CTA at the end")
     if d.get("shape") not in SHAPES:
         probs.append("shape must be one of " + ", ".join(SHAPES))
+    return probs
+
+
+def _stems(text: str) -> set[str]:
+    return {w[:5] for w in re.findall(r"[a-z]{4,}", text.lower())}
+
+
+def opening_problems(d: dict) -> list[str]:
+    """2026-12-27: 'Learning algorithm? My AI agents reject invented functions.' ... 'Yes, they reject invented functions.'
+    The first line was an echo, asked nothing and gave the answer away."""
+    probs, script = [], str(d.get("script", "")).strip()
+    parts = re.split(r"(?<=[.!?])\s+", script)
+    if len(parts[0].split()) < 4:
+        probs.append("the first sentence is a fragment: open with one full, natural sentence")
+    if not any(p.rstrip("\"'").endswith("?") for p in parts[:3]):
+        probs.append("no question is asked in the first two sentences: ask the viewer's question out loud")
+    said = _stems(" ".join(p for p in parts[:3] if not p.rstrip("\"'").endswith("?")))
+    ans = _stems(str(d.get("answer", "")))
+    if len(ans) >= 3 and len(ans & said) / len(ans) >= 0.6:
+        probs.append("the opening already gives the answer away: the answer must tell something new")
     return probs
 
 
@@ -189,8 +214,10 @@ def review(d: dict, facts: str) -> list[str]:
                            f"\"{d.get('question', '')}\" Later they hear: \"{d.get('answer', '')}\" Is their question "
                            "answered directly and concretely by that line alone (a name, a number, yes/no, a clear "
                            "reason), not dodged or teased? "
+                           "Then read SCRIPT as a stranger who knows nothing about the speaker. easy = true only if every "
+                           "sentence follows from the one before and no name or term is left unexplained.\n"
                            'Reply JSON: {"invented": ["short quote", ...], "answered": true|false, '
-                           '"why": "<if false, what is missing, max 15 words>"}')}])
+                           '"why": "<if false, what is missing, max 15 words>", "easy": true|false, "lost_at": "<the sentence that loses them>"}')}])
     try:
         got = json.loads(r.choices[0].message.content)
         made = [str(x)[:80] for x in got.get("invented") or [] if str(x).strip()][:5]
@@ -199,10 +226,12 @@ def review(d: dict, facts: str) -> list[str]:
     probs = ["invented, not in FACTS (remove or rephrase as opinion): " + "; ".join(made)] if made else []
     if got.get("answered") is False:
         probs.append(f"the answer line doesn't answer the hook's question: {str(got.get('why', ''))[:120]}")
+    if got.get("easy") is False:
+        probs.append(f"a stranger gets lost at: {str(got.get('lost_at', ''))[:120]!r}; explain it in plain words or connect it")
     return probs
 
 
-def write(topic: str, ref: str = "", facts: str = "", tries: int = 4, stitched: bool = False,
+def write(topic: str, ref: str = "", facts: str = "", tries: int = 6, stitched: bool = False,
           previous: list[str] | None = None) -> dict:
     """`ref`: the viral line to twist (for a stitch: the clip's exact opening words).
     `previous`: hooks already used, so every new one is fresh."""
@@ -212,9 +241,11 @@ def write(topic: str, ref: str = "", facts: str = "", tries: int = 4, stitched: 
             + (f"\nViral hook to steal and twist: {ref}" if ref else ""))
     if stitched:   # the clip already played: the script opens as the reply to it, never repeats it
         user += ("\nSTITCH: the viewer has JUST heard a real person in a viral clip say: \"" + ref + "\"\n"
-                 "shape must be 'stitch'. Your hook replies to THAT exact claim: reuse its key word and "
-                 "contradict or extend it with something concrete from FACTS. The whole script stays on that "
-                 "claim and ends by settling it. The very next sentence is the PROMISE. Do not repeat the clip word for word.")
+                 "shape must be 'stitch'. Your hook REACTS to that claim in one full, natural sentence and asks the reel's "
+                 "question, so the clip becomes the question. Example: clip 'I'd like to book a haircut' -> 'That caller is "
+                 "an AI. So what does it cost me to run my own?' The first two sentences together must contain that question "
+                 "with a question mark. Never echo a word of the clip as a fragment ('Learning algorithm?'), never give the "
+                 "answer away in the hook. The script ends by settling the question. The very next sentence is the PROMISE. Do not repeat the clip word for word.")
     if previous:
         user += "\nHooks already used (yours must be different in wording AND structure):\n- " + "\n- ".join(previous)
     user += "\nNever open with stock phrases like: " + ", ".join(STALE_OPENERS) + "."
