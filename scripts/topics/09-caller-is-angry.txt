@@ -1,3 +1,4 @@
-Can an AI tell that a caller is angry?
+Can an AI tell you're angry when you say thank you?
 I wrote paralang, an open source Python library. It measures how something was said: pauses, pace, pitch and loudness, and hands the AI a short tag like tone hesitant. It compares each caller to their own first three turns, not to a fixed rule. The normal way: an agent reads a transcript, and the anger is gone. The answer: yes, from pace, pitch and loudness.
 CTA: comment ANGRY and I send the repo.
+SCRIPT: Can an AI tell you're angry when you say thank you? Don't scroll, you get the answer at the end. You've been passed between four people. You say, great, thanks. A normal AI reads the word great, and thinks you're happy. So I built a tool that doesn't trust the words. It measures your speed, your pitch and how loud you are, against how you sounded when the call began. The angriest customers don't complain, they just never call again. Mine hears it in your voice, even when the words are polite. Comment ANGRY and I send the code.

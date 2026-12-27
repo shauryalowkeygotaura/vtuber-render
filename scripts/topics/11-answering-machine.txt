@@ -1,3 +1,4 @@
-How does an AI know it is talking to an answering machine?
+How does an AI know it's talking to an answering machine?
 I wrote paralang, an open source Python library. It measures how something was said: pauses, pace, pitch and loudness, and hands the AI a short tag like tone hesitant. It also detects voicemail and phone menus. The normal way: the bot talks to a recording and you pay for the minute. The answer: it listens to how the line sounds before it starts its pitch.
 CTA: comment BEEP and I send the repo.
+SCRIPT: How does an AI know it's talking to an answering machine? Hold on to your guess, I'll tell you at the end. Picture a salesman giving the best speech of his life. He's funny. He's warm. He asks for the sale. And then he hears a beep. AI callers do this too, and somebody pays for every minute. So I built a tool that checks the line first. All that charm, and all that money, spent on a recording. Mine works out who picked up before it starts talking business. Comment BEEP and I send the code.

@@ -121,9 +121,8 @@ def test_money_and_phone_scenes_need_a_line_about_them():
 def test_an_ordinary_boast_is_never_used(monkeypatch):
     monkeypatch.setattr(hw, "ask", lambda m, n: {"invented": [], "answered": True, "easy": True, "loses": "years", "ordinary": "saving the game"})
     assert any(p.startswith(hw.ORDINARY) for p in hw.review(GOOD, "x"))
-    said = iter([{"does": "keeps the save"}, {"reaction": "so what"}])
-    monkeypatch.setattr(hw, "ask", lambda m, n: next(said))
-    assert hw.worth("t", "f") == (False, "keeps the save")
+    monkeypatch.setattr(hw, "ask", lambda m, n: {"scores": {"a": [0, "normal"], "b": "9", "zz": [9, "not asked"]}})
+    assert hw.wow({"a": "saves your game", "b": "hears anger"}) == {"a": (0, "normal")}
 
 
 def test_retired_topics_are_not_waiting():
@@ -139,3 +138,13 @@ def test_a_look_changes_every_clip_and_unknown_looks_are_refused():
     assert len(b.looks()) == 10 and all("look=noir" in r[1] for r in a) and not {r[3] for r in a} & {r[3] for r in c}
     r = subprocess.run([sys.executable, "scripts/build_story.py", "mona_tense", "--look", "x&y"], cwd=hw.ROOT, capture_output=True, text=True)
     assert r.returncode and "no such look" in r.stderr
+
+
+def test_every_waiting_topic_has_a_handwritten_reel(monkeypatch):
+    monkeypatch.setattr(hw, "ask", lambda *a: (_ for _ in ()).throw(AssertionError("the machine must not rewrite it")))
+    for f in (hw.ROOT / "scripts/topics").glob("*.txt"):
+        rows = f.read_text("utf-8").splitlines()
+        d = hw.write(rows[0], "x", " ".join(rows[1:]), stitched=True)
+        lines, words = hw._sentences(d["script"]), len(d["script"].split())
+        assert d["hook"] == rows[0] and lines[talk.reveal(lines)] == d["answer"], f.name
+        assert 65 <= words <= 125 and "\u2014" not in d["script"] and d["script"].isascii(), (f.name, words)

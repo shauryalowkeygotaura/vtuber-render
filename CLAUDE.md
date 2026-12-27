@@ -75,3 +75,6 @@ Order: clip, question, promise, the normal way as one person's loss, proof, WORS
 `talk.synth_script` holds 0.8 s of silence before the answer (about 0.5 s after the speed-up). `score.py` plays a tense track under the worst line, stops dead in the pause, and starts the win track on the answer.
 `hookwriter.label` reads the answer and worst line off the script when the model miscopies them; `in_facts` stops the judge from calling a fact an invention.
 The worst line always gets a dark scene (`scenes.DARK`: last_light, rain_call, let_go), whose light dies when the voice stops; the director marks that pause as `held` and keeps joke sounds and waving off it. Scenes marked ONLY are never a random fallback.
+
+## Topics (2026-12-27)
+The owner called a reel about not losing a game save "really dumb": every game does that. A topic must make a stranger say "wait, it can do THAT?". Topics carry a handwritten `SCRIPT:` line, spoken word for word (the machine writer only runs without one). After adding topics run `doppler run -p philosopher-pipeline -c dev -- python scripts/vet_topics.py`; anything marked SO WHAT goes to `scripts/topics/retired/` unless the owner asked for it. The final reviewer also rejects ordinary boasts.

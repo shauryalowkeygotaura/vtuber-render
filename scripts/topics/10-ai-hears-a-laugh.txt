@@ -1,3 +1,4 @@
-Does an AI know when you are laughing?
+Does an AI know when you're laughing?
 I wrote paralang, an open source Python library. It measures how something was said: pauses, pace, pitch and loudness, and hands the AI a short tag like tone hesitant. It also picks up laughs and sighs. The normal way: a transcript drops the laugh completely. The answer: yes, if you measure the sound and not only the words.
 CTA: comment LAUGH and I send the repo.
+SCRIPT: Does an AI know when you're laughing? Give me thirty seconds, the answer comes last. Tell a friend, you're killing me, and they laugh with you. Tell a normal AI, and it might ask if you're safe. Because it never hears you. It gets a typed copy of your words, and nobody types the laugh. So I built a tool that listens to the sound itself. You make a joke, and you get a phone number for help. Mine catches the laugh, and even the sigh. Comment LAUGH and I send the code.

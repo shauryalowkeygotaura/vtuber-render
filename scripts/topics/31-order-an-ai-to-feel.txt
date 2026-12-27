@@ -1,3 +1,4 @@
 Can you order an AI to sound heartbroken?
 I wrote paralang, an open source Python library. You write one word in brackets before a line, like angry, warm or slightly sad, and the voice acts the line that way. It knows 34 emotions. It can also whisper, sigh, laugh and gasp. The normal way: a computer voice reads good news and terrible news in the same tone. The answer: yes, with one word in brackets.
 CTA: comment FEEL and I send the library.
+SCRIPT: Can you order an AI to sound heartbroken? Don't scroll, you get the answer at the end. A computer reads, you won the lottery, and, your dog died, in the same voice. So I built a tool that fixes it. It knows thirty-four feelings. Angry. Warm. Scared. It can whisper. It can sigh. It can gasp. Imagine hearing the worst news of your life from a voice like a parking machine. You write one word in brackets, and the voice acts it. Comment FEEL and I send the code.

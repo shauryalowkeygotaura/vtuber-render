@@ -1,3 +1,4 @@
-Can you interrupt an AI on a phone call and have it stop talking and listen?
+Can you cut an AI off mid-sentence, like you would a person?
 My stack: Pipecat runs the call loop, Silero VAD hears when the caller stops, Groq Whisper listens, a Groq model decides, Deepgram Andromeda speaks. Written in Python. Platform fee: zero dollars a minute. Pipecat runs in real time, so the caller can interrupt and the agent stops and listens. The normal way: old phone menus make you wait for the whole recording. The answer: yes, you can cut it off mid-sentence.
 CTA: comment STOP and I send the setup.
+SCRIPT: Can you cut an AI off mid-sentence, like you would a person? Stay, the answer is the last line. You call your bank. Your card is gone. And a recording says, please listen to all nine options. You say stop. It keeps talking. You shout, agent. It keeps talking. So I built a phone AI that listens while it speaks. Somebody is spending your money, and a machine is reading you a menu. Mine goes quiet when you start talking. Comment STOP and I send the setup.

@@ -1,3 +1,4 @@
 Who made this video while I was asleep?
 A program I wrote makes one reel a day on GitHub's free computers. It picks a clip, writes the script, speaks it, draws every scene with code and joins it into one shot. I only watch it and upload it myself. The normal way: hours of editing for thirty seconds of video. The answer: a free computer on GitHub, I only press upload.
 CTA: comment SLEEP and I send how it works.
+SCRIPT: Who made this video while I was asleep? Give me thirty seconds, the answer comes last. Thirty seconds of video can eat your whole evening. You cut. You add captions. You hunt for music. And eleven people watch it. So I wrote a program that takes my evenings back. It speaks the lines, draws every scene, adds the music and joins it all into one shot. You gave up dinner with your family, for eleven views. A free computer on GitHub made this, and I only press upload. Comment SLEEP and I send how it works.

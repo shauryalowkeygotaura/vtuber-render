@@ -1,3 +1,4 @@
-What happens when the caller switches to Hindi in the middle of the call?
+What happens when you switch to Hindi in the middle of a call with an AI?
 My stack: Pipecat runs the call loop, Silero VAD hears when the caller stops, Groq Whisper listens, a Groq model decides, Deepgram Andromeda speaks. Written in Python. Platform fee: zero dollars a minute. When the caller speaks Hindi, the agent answers in Hindi, with a different voice for the Hindi lines. The normal way: press one for English, press two for Hindi. The answer: it just switches with you.
 CTA: comment HINDI and I send the setup.
+SCRIPT: What happens when you switch to Hindi in the middle of a call with an AI? Guess now, and see if you're right at the end. Your grandmother calls a clinic. Press one for English. Press two for Hindi. She can't find the buttons, and the line goes dead. So I built a phone AI with no menu. You start in English, it answers in English. No buttons. No waiting. She needed a doctor, and she got a dial tone. With mine she just starts speaking Hindi, and it answers her in Hindi. Comment HINDI and I send the setup.

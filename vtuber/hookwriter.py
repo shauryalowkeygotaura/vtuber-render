@@ -212,18 +212,25 @@ def worst_problems(d: dict) -> list[str]:
     return probs
 
 
-def worth(topic: str, facts: str) -> tuple[bool, str]:
-    """(would a stranger care, what the topic brags about). A reel once bragged that a game doesn't wipe your save, which
-    every game manages (2026-12-27). Asked about the boast alone: with the story around it the judge falls for the drama."""
-    boast = str(ask([{"role": "user", "content": (
-        f"{topic}\n{facts}\n\nWhat does the speaker's own project DO that this short video shows off? One plain sentence, "
-        'verb first, no story, no drama, no praise. Reply JSON: {"does": ""}')}], 700).get("does") or "")
+WOW = 5                      # a topic below this is not worth a reel
+
+
+def wow(topics: dict[str, str]) -> dict[str, tuple[int, str]]:
+    """{name: (0-10, why)}: how surprised a stranger is that a computer can do this. A reel once bragged that a game doesn't
+    wipe your save, which every game manages (2026-12-27). All topics are judged side by side against fixed examples:
+    asked about one topic alone, the judge calls everything amazing."""
     got = ask([{"role": "user", "content": (
-        f"A short video tells ordinary people who scroll their phone about a piece of software. What it does: {boast}\n\n"
-        "These people are not developers. They expect every app, game and phone to simply work: keep their progress, keep "
-        "notes and logs, have usable buttons, carry on after a stop, block cheats, not crash. Would they say \"so what, that is "
-        'normal\" or \"wait, a computer can do THAT?\"\nReply JSON: {"why": "<ten words>", "reaction": "so what" or "wait what"}')}], 700)
-    return "wait" in str(got.get("reaction", "")).lower(), boast
+        "Each line is a short video for ordinary people scrolling their phone. They are not developers, they do not own a "
+        "business, and they expect all software to simply work. Score 0-10 how likely they are to say \"wait, it can do THAT?\" "
+        "about what the SOFTWARE does. Ignore how dramatic the question sounds.\n"
+        "Fixed examples: 0 = a game that doesn't lose your save; 0 = buttons big enough to tap; 1 = a program that continues "
+        "where it stopped; 2 = an app that writes a summary or keeps a log; 2 = it asks a person before a big step; 7 = it hears "
+        "in your voice that you are unsure; 9 = a whole film drawn by code with no camera.\n"
+        "Use the whole scale; about a third of any list is below 5.\n\n"
+        + "\n".join(f"{k}: {v}" for k, v in topics.items())
+        + '\n\nReply JSON, every name once: {"scores": {"<name>": [<0-10>, "<why, eight words>"]}}')}], 4000)
+    return {k: (int(v[0]), str(v[1])) for k, v in (got.get("scores") or {}).items()
+            if k in topics and isinstance(v, list) and len(v) == 2 and isinstance(v[0], (int, float))}
 
 
 def label(d: dict) -> dict:
@@ -339,10 +346,29 @@ def review(d: dict, facts: str) -> list[str]:
     return probs
 
 
+def _sentences(script: str) -> list[str]:
+    return [x for x in re.split(r"(?<=[.!?])\s+", script.strip()) if x]
+
+
+def by_hand(facts: str) -> dict | None:
+    """The reel written by hand in the topic file (a last line "SCRIPT: ..."), or None. It is spoken word for word: the
+    owner found the machine's own scripts "really dumb" (2026-12-27)."""
+    script = facts.partition("SCRIPT:")[2].strip()
+    if not script:
+        return None
+    lines = _sentences(script)
+    if len(lines) < 7 or "?" not in lines[0] or not re.match(r"comment [A-Z]+\b", lines[-1], re.I):
+        raise SystemExit("a handwritten script opens with its question and ends with 'Comment WORD ...'")
+    return {"shape": "stitch", "hook": lines[0], "question": lines[0], "promise": lines[1], "worst": lines[-3],
+            "answer": lines[-2], "twist": "", "script": script}
+
+
 def write(topic: str, ref: str = "", facts: str = "", tries: int = 6, stitched: bool = False,
           previous: list[str] | None = None) -> dict:
     """`ref`: the viral line to twist (for a stitch: the clip's exact opening words).
     `previous`: hooks already used, so every new one is fresh."""
+    if mine := by_hand(facts):
+        return mine
     previous = previous or []
     user = (f"Concept: {topic}\nFACTS: {facts or '(none given: every number must be [blank])'}"
             + (f"\nViral hook to steal and twist: {ref}" if ref else ""))
