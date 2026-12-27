@@ -38,6 +38,8 @@ SLOTS = {ACC: ("Instagram, @revengine.notes", "https://www.instagram.com/"),
          "snapchat": ("Snapchat Spotlight", "https://my.snapchat.com/"),
          "football": ("Football, YouTube", "https://studio.youtube.com/"),
          "long-form": ("Long form, YouTube", "https://studio.youtube.com/")}
+# football's script writer works from memory and got facts, and even the player in the photo, wrong (2026-12-27)
+WARN = {"football": "CHECK THE FACTS AND THE FACES BEFORE YOU UPLOAD: this script is written without sources."}
 FROM_REEL = (ACC, "facebook", "snapchat")
 SOURCES = {"reel": "vtuber-render", "football": "football-shorts-autopilot", "long-form": "format-render"}
 CSS = """body{font:16px/1.5 system-ui;background:#111;color:#eee;max-width:1000px;margin:32px auto;padding:0 16px}
@@ -188,6 +190,8 @@ def build(box: Path, now: dt.datetime, listing=artifacts, fetch=download) -> tup
         note = today / s / "NOTHING YET.txt"
         if any((today / s).glob("*.mp4")):
             note.unlink(missing_ok=True)
+            if s in WARN:
+                (today / s / "CHECK FACTS FIRST.txt").write_text(WARN[s] + "\n", encoding="utf-8")
             if st["since"].get(s) != day:
                 notes.append(f"{s}: nothing new, still the video from {st['since'].get(s, 'earlier')}")
         else:
@@ -205,7 +209,7 @@ def page(today: Path, notes: list[str], day: str) -> str:
             text = v.with_suffix(".txt").read_text(encoding="utf-8").strip()
             rows.append(f'<div><video src="{e(s)}/{e(v.name)}" controls preload="metadata"></video><p>{e(s)}/{e(v.name)}<br>'
                         f'<textarea readonly rows="8">{e(text)}</textarea><button onclick="cp(this)">Copy</button></p></div>')
-        out.append(f'<section><h2><a href="{link}" target="_blank" rel="noopener">{e(label)}</a></h2>{"".join(rows) or "<p>Nothing yet.</p>"}</section>')
+        out.append(f'<section><h2><a href="{link}" target="_blank" rel="noopener">{e(label)}</a></h2>{f"<p><b>{e(WARN[s])}</b></p>" if s in WARN and rows else ""}{"".join(rows) or "<p>Nothing yet.</p>"}</section>')
     return (f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Upload {day}</title>'
             f"<style>{CSS}</style><h1>Upload between 2 and 4 pm, {day}</h1><p>Watch each one before you upload it.</p>"
             f"{''.join(out)}{''.join(f'<p>{e(n)}</p>' for n in notes)}<script>{JS}</script></html>")

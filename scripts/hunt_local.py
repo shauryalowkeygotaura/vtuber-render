@@ -130,6 +130,7 @@ def _one(topic_file: Path, queued: list[Path], dry: bool) -> int:
     dop = ["doppler", "run", *DOPPLER, "--"]
     h = run(dop + py + ["vtuber.hookhunt", topic])
     ok = h.returncode == 0
+    (LOG.parent / "hunt-last.txt").write_text(f"{topic}\n{h.stdout}\n{h.stderr}", encoding="utf-8")   # why each clip was refused
     if ok:
         log("clip: " + " ".join(h.stdout.split("\n")[-9:]).strip()[:240])
         for i in range(3):   # the writer's rule gates sometimes need a reroll
