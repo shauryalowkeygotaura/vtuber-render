@@ -4,7 +4,7 @@ import wave
 import numpy as np
 
 import talk
-from vtuber import hookwriter as hw, score
+from vtuber import director, hookwriter as hw, scenes, score, take
 
 WORST = "Picture a kid who logs in and finds years of work gone."
 GOOD = {"worst": WORST, "answer": "It wipes your save.",
@@ -56,7 +56,7 @@ def beats(gap):
         at += gap if i == 3 else 0
         out.append({"start": at, "end": at + d, "text": t})
         at += d
-    return out
+    return director.direct(out, use_llm=False)
 
 
 def test_music_turns_tense_then_stops_dead():
@@ -85,3 +85,32 @@ def test_lines_taken_from_the_facts_are_not_invented():
     assert hw.in_facts("I built Nightcrew, a studio of 13 AI agents that designs, writes and reviews Roblox games.", facts)
     assert not hw.in_facts("I built Nightcrew, a studio of 40 AI agents that designs, writes and reviews Roblox games.", facts)
     assert not hw.in_facts("A clinic in Delhi signed with my studio last week.", facts)
+
+
+def test_the_worst_moment_gets_a_dark_scene_no_joke_and_the_light_dies_with_the_voice():
+    b = beats(.5)
+    worst = [x for x in b if x.get("held")]
+    assert len(worst) == 1 and worst[0]["held"] == 10.0 and worst[0]["cue"] == "none"
+    assert b[b.index(worst[0]) + 1]["cue"] == "none"
+    lines = [x["text"] for x in b if not x.get("cont")]
+    lib = {**scenes.looks(), "vault_open": "the answer"}
+    got = scenes.cast(["What does it do?", "Python runs it.", "Picture a kid losing it all.", "It wipes your save.", "Comment SAVE."], "", lib,
+                      lambda m: "{}", hold=True, worst=2)
+    assert got[2] == "last_light" and got[3] == "vault_open" and got[4] == "comment" and lines
+    assert not set(scenes.DARK) & set(scenes.cast(["Picture a kid."] * 9, "", lib, lambda m: "{}"))
+    p = take.plan(["pause", "last_light", "comment"], [(0, 3), (3, 6), (6, 8)], [], {n: 5.5 for n in scenes.DARK})
+    assert p["scenes"][1]["hit"] == 5.5 and "hit" not in p["scenes"][0]
+
+
+def test_dark_scenes_are_drawn_and_have_a_ball():
+    page = take.PAGE.read_text(encoding="utf-8")
+    for n in scenes.DARK:
+        assert f"  {n}: {{ dur:" in page and f"  {n}: {{ in:" in page and f"{n}: " in page.split("HIT = {")[1][:90]
+
+
+def test_money_and_phone_scenes_need_a_line_about_them():
+    import json
+    lib = {"cash_tower": "ONLY for money", "game_crash": "lost progress", "pause": "ONLY for turns"}
+    model = lambda m: json.dumps({"shots": [{"i": 0, "scores": {"cash_tower": 9, "game_crash": 6}}]})  # noqa: E731
+    assert scenes.cast(["Years of progress are just gone."], "", lib, model) == ["game_crash"]
+    assert scenes.cast(["It costs hundreds of dollars."], "", lib, model) == ["cash_tower"]

@@ -51,6 +51,8 @@ def speed_edit(edit: dict, factor: float, audio_out: Path) -> dict:
     e["audio"] = str(audio_out)
     for b in e["beats"]:
         b["start"], b["end"] = round(b["start"] / factor, 3), round(b["end"] / factor, 3)
+        if b.get("held"):
+            b["held"] = round(b["held"] / factor, 3)
     for c in e.get("captions", []):
         c["start"], c["end"] = round(c["start"] / factor, 3), round(c["end"] / factor, 3)
     for k in ("mouth", "widen"):

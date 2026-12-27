@@ -75,12 +75,36 @@ def _marks(got: dict, lines: list[str], library: dict[str, str]) -> dict[int, di
     return marks
 
 
+# The worst moment gets one of these and nothing else does: a cheerful "$0" played behind a kid losing years (2026-12-27).
+DARK = {"last_light": ("a child alone in front of a screen, the screen dies", r"\b(kid|child|player|game|screen|work|files?|save[ds]?|logs?|laptop|email)\b"),
+        "rain_call": ("someone on the phone in the rain, the street lamp goes out", r"\b(calls?|caller|phone|line|rings?|customer|patient|waits?|waiting|hangs?|voice)\b"),
+        "let_go": ("a child loses hold of a red balloon", r"\b(lose[s]?|lost|gone|money|trust|years?|slips?)\b")}
+
+
+def dark(line: str) -> str:
+    """The dark scene for the worst moment: by its words, else by a steady pick so that reels differ."""
+    hits = {n: len(re.findall(rx, line, re.I)) for n, (_, rx) in DARK.items()}
+    best = max(hits, key=hits.get)
+    return best if hits[best] else sorted(DARK)[sum(map(ord, line)) % len(DARK)]
+
+
+# Scenes that lie unless the line says so: cash piled up on "years of progress, gone" (2026-12-27).
+MONEY = r"\$|\b(dollars?|rupees?|cents?|costs?|pay(s|ing)?|paid|money|cash|price[sd]?|bills?|charge[sd]?|expensive|fees?)\b"
+NEEDS = {"cash_tower": MONEY, "vox": MONEY, "comic_zero": r"\$0|\b(zero|free|nothing)\b",
+         "pause": r"\b(pauses?|waits?|waiting|silen\w*|quiet|turns?|stops?|finish\w*|silero|interrupt\w*)\b"}
+
+
+def allowed(name: str, line: str) -> bool:
+    return name not in NEEDS or bool(re.search(NEEDS[name], line, re.I))
+
+
 LONGEST = 24                      # words in one world, about 8 s: after that a fair match beats staying put
 
 
-def cast(lines: list[str], script: str = "", library: dict[str, str] | None = None, chat=None, hold: bool = False) -> list[str]:
-    """One scene name per line, none twice until the library runs out."""
-    library = catalogue() if library is None else library
+def cast(lines: list[str], script: str = "", library: dict[str, str] | None = None, chat=None, hold: bool = False,
+         worst: int | None = None) -> list[str]:
+    """One scene name per line, none twice until the library runs out. `worst`: the line that gets a dark scene."""
+    library = {n: t for n, t in (catalogue() if library is None else library).items() if n not in DARK}
     if not library:
         raise RuntimeError(f"no scenes in {LIBRARY}: run scripts/build_looks.py")
     wanted: dict[int, list[str]] = {}
@@ -113,16 +137,23 @@ def cast(lines: list[str], script: str = "", library: dict[str, str] | None = No
         for i in {k for v in votes for k in v}:
             mine = [v[i] for v in votes if i in v]
             marks[i] = {n: sum(m.get(n, 0) for m in mine) / len(mine) for n in {n for m in mine for n in m}}
+        marks = {i: {n: v for n, v in m.items() if allowed(n, lines[i])} for i, m in marks.items()}
         wanted = {i: sorted(m, key=lambda n: (-m[n], n)) for i, m in marks.items()}
     except Exception as e:  # noqa: BLE001 - a worse cast, never a lost reel
         print(f"  scene casting fell back to keywords: {str(e)[:100]}", file=sys.stderr)
+    if worst is not None:                        # its own scene, and the answer after it always moves on
+        name = dark(lines[worst])
+        library = {**library, name: DARK[name][0]}
+        marks[worst], wanted[worst] = {name: 12.0}, [name]
+        if worst + 1 < len(lines) and max(marks.get(worst + 1, {}).values(), default=0) < 5 and "vault_open" in library:
+            marks[worst + 1], wanted[worst + 1] = {"vault_open": 6.0}, ["vault_open"]
     ranked = [([("comment")] if re.search(r"\bcomment\b", x, re.I) and "comment" in library else []) + wanted.get(i, [])
-              + sorted(library, key=lambda n: -_overlap(x, library[n])) for i, x in enumerate(lines)]
+              + sorted((n for n in library if n not in DARK), key=lambda n: (not allowed(n, x), "ONLY" in library[n], -_overlap(x, library[n]))) for i, x in enumerate(lines)]
     out: list[str | None] = [None] * len(lines)
     if hold:                                     # one take: a tiny line stays in the world it finishes
         for i in range(1, len(lines)):
             answer = lines[i - 1].rstrip().endswith("?") and len(lines[i].split()) <= 4
-            if answer or (len(lines[i].split()) <= 2 and max(marks.get(i, {}).values(), default=0) < 8):
+            if answer or (len(lines[i].split()) <= 2 and ranked[i][0] != "comment" and max(marks.get(i, {}).values(), default=0) < 8):
                 held.add(i - 1 if answer else i)
         said = len(lines[0].split())             # words spoken in the current world
         for i in range(1, len(lines)):           # nothing in the library shows this line: stay put, never cut to a random world

@@ -74,3 +74,4 @@ Pinned in `skills.lock.json`; vendored code lives in `vendor/skill-repos/`. Both
 Order: clip, question, promise, the normal way as one person's loss, proof, WORST MOMENT (one what-if line: Picture / Imagine / Think of, no "I", no number), answer, CTA.
 `talk.synth_script` holds 0.8 s of silence before the answer (about 0.5 s after the speed-up). `score.py` plays a tense track under the worst line, stops dead in the pause, and starts the win track on the answer.
 `hookwriter.label` reads the answer and worst line off the script when the model miscopies them; `in_facts` stops the judge from calling a fact an invention.
+The worst line always gets a dark scene (`scenes.DARK`: last_light, rain_call, let_go), whose light dies when the voice stops; the director marks that pause as `held` and keeps joke sounds and waving off it. Scenes marked ONLY are never a random fallback.

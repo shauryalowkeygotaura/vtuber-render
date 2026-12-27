@@ -23,7 +23,6 @@ THINK = re.compile(r"\b(groq|whisper|silero|orpheus|pipecat|python|model|llm|api
 WIN = re.compile(r"\b(zero dollars|free|nothing|comment|follow|link in bio|i'?ll send)\b", re.I)
 PRICE = re.compile(r"\b(costs?|price|pay|charges?|bills?|dollars?|cents|expensive|per minute|every (single )?minute)\b", re.I)
 XFADE = 0.35
-HELD = 0.3       # a pause this long before the answer is meant
 BASE = "https://incompetech.com/music/royalty-free/mp3-royaltyfree/"
 
 
@@ -69,10 +68,13 @@ def sections(beats: list[dict]) -> list[tuple[str, float]]:
             kind = now
         if not out or out[-1][0] != kind:
             out.append((kind, b["start"] if out else 0.0))
-    cta = next((i for i in range(len(beats) - 1, 1, -1) if re.search(r"\bcomment\b", beats[i].get("text", ""), re.I)), 0)
-    if cta >= 2 and beats[cta - 1]["start"] - beats[cta - 2]["end"] >= HELD:
-        worst, answer = beats[cta - 2], beats[cta - 1]
-        out = [x for x in out if x[1] < worst["start"]] + [("tense", worst["start"]), ("silence", worst["end"]), ("win", answer["start"])]
+    h = next((i for i, b in enumerate(beats[:-1]) if b.get("held")), None)      # director.py marks the pause
+    if h is not None:
+        first = h
+        while first and beats[first].get("cont"):
+            first -= 1
+        at = beats[first]["start"]
+        out = [x for x in out if x[1] < at] + [("tense", at), ("silence", beats[h]["held"]), ("win", beats[h + 1]["start"])]
     # a section under 2 s is a blip, not a mood
     ends = [s for _, s in out[1:]] + [total]
     keep = [x for x, e in zip(out, ends) if e - x[1] >= 2.0 or x[0] in ("win", "tense", "silence")] or out[:1]

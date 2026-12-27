@@ -359,11 +359,14 @@ def _take(edit: dict, beats: list[dict], workers: int) -> list:
     todo = [i for i, f in enumerate(fixed) if not f]
     if todo:
         pool = {n: d for n, d in scenes.looks().items() if n not in fixed}
+        held = next((gi for gi, g in enumerate(groups) if any(beats[k].get("held") for k in g)), None)
         for i, n in zip(todo, scenes.cast([lines[i] for i in todo], edit.get("script", ""), pool,
-                                             hold=todo == list(range(todo[0], len(groups))))):
+                                             hold=todo == list(range(todo[0], len(groups))),
+                                             worst=todo.index(held) if held in todo else None)):
             fixed[i] = n
     spans = [(beats[g[0]]["start"], beats[g[-1]]["end"]) for g in groups]
-    p = take.plan(fixed, spans, edit.get("captions") or [])
+    quiet = next((b["held"] for b in beats if b.get("held")), None)
+    p = take.plan(fixed, spans, edit.get("captions") or [], {n: quiet for n in scenes.DARK} if quiet else None)
     print("  one take: " + " ".join(f"{'-' + s['via'] + '-> ' if s['via'] else ''}{s['name']}" for s in p["scenes"]))
     path = take.render(p, Path(clip["path"]) if clip else None, float(clip["cut"]) if clip else 0.0, workers)
     side, last = 0, None

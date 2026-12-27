@@ -21,7 +21,7 @@ FPS = 30
 VIDEOS = {"pause", "vox"}                # drawn earlier, played back from assets/scenes
 HIT = {"comic_zero": r"\b(zero|free|nothing)\b"}   # the moment inside a scene that must land on its word
 WAYS = ("drop", "dive", "pack", "splash", "roll")
-SMALL_OUT = {"clip", "pause", "vox", "ink_ear", "felt_stitch", "neon_comment"}   # circles too small to fly into
+SMALL_OUT = {"last_light", "let_go", "rain_call", "clip", "pause", "vox", "ink_ear", "felt_stitch", "neon_comment"}   # circles too small to fly into
 
 
 def ready() -> bool:
@@ -39,8 +39,9 @@ def ways(names: list[str]) -> list[str]:
     return out
 
 
-def plan(names: list[str], spans: list[tuple[float, float]], captions: list[dict]) -> dict:
-    """Scenes back to back over the reel. Neighbouring lines with one scene share it."""
+def plan(names: list[str], spans: list[tuple[float, float]], captions: list[dict], dies: dict[str, float] | None = None) -> dict:
+    """Scenes back to back over the reel. Neighbouring lines with one scene share it.
+    `dies`: {dark scene: the second its light goes out}, the moment the voice stops."""
     scenes: list[dict] = []
     for name, (s, e) in zip(names, spans):
         if scenes and scenes[-1]["name"] == name:
@@ -51,6 +52,8 @@ def plan(names: list[str], spans: list[tuple[float, float]], captions: list[dict
         a["end"] = b["start"]
     for s, via in zip(scenes, ways([s["name"] for s in scenes])):
         s["via"] = via
+        if s["name"] in (dies or {}):
+            s["hit"] = round(dies[s["name"]], 3)
         if s["name"] in HIT:
             said = [c["start"] for c in captions if s["start"] - 0.05 <= c["start"] < s["end"]
                     and re.search(HIT[s["name"]], c["text"], re.I)]

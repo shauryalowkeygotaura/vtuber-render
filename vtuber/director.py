@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 import sys
 
 from vtuber import groq_pool, moves
@@ -36,6 +37,9 @@ Rules: the first line is the hook, make it loud (drop_from_sky or spin_in, zoom_
 Match arms to meaning (pointing at the viewer for "you", shrug for doubt, flex for wins, fan_spin for hype,
 thumbs_up for approval, wave for hello/bye). Vary everything: never repeat an entrance or spot back to back.
 Reply JSON: {{"shots": [{{"i": 0, "spot": ..., "enter": ..., "camera": ..., "arms": ..., "emotion": ..., "hand": ..., "sound": ...}}]}}"""
+
+
+HELD = 0.3    # a pause this long is no breath
 
 
 def _split(beats: list[dict]) -> list[dict]:
@@ -72,14 +76,19 @@ def direct(beats: list[dict], seed: int = 7, use_llm: bool = True) -> list[dict]
     # shots must tile the timeline: a pause between sentences belongs to the shot before it,
     # otherwise the next shot's entrance (e.g. drop_from_sky) sits off-screen through the gap
     for a, b in zip(shots, shots[1:]):
+        if b["start"] - a["end"] >= HELD and re.search(r"\bcomment\b", " ".join(s["text"] for s in shots[-3:]), re.I):
+            a["held"] = a["end"]                 # the voice stops on purpose here (talk.HOLD_S), right before the answer
         a["end"] = b["start"]
+    for s in [s for s in shots if s.get("held")][:-1]:
+        del s["held"]                            # only the last pause is the one before the answer
     if shots:
         shots[0]["start"] = 0.0
     picks = _ask(shots) if use_llm else {}
     out, prev = [], {}
     for i, s in enumerate(shots):
         g = picks.get(i, {})
-        b = {"start": s["start"], "end": s["end"], "text": s["text"], **({"cont": True} if s.get("cont") else {})}
+        b = {"start": s["start"], "end": s["end"], "text": s["text"], **({"cont": True} if s.get("cont") else {}),
+             **({"held": s["held"]} if s.get("held") else {})}
         b["emotion"] = g.get("emotion") if g.get("emotion") in Rig.LOOKS else \
             s.get("expression") if s.get("expression") in Rig.LOOKS else "neutral"
         b["spot"] = g.get("spot") if g.get("spot") in moves.DIRECTOR_SPOTS else rng.choice(moves.DIRECTOR_SPOTS)
@@ -108,6 +117,10 @@ def direct(beats: list[dict], seed: int = 7, use_llm: bool = True) -> list[dict]
         if s.get("cont"):     # second half of a long line: new framing only
             if b["enter"] in ("drop_from_sky", "spin_in"):
                 b["enter"] = rng.choice(["slide_in_left", "slide_in_right", "pop_in_left", "pop_in_right"])
+        if s.get("held"):         # no joke sounds and no waving on the worst moment
+            b["cue"], b["emotion"], b["camera"], b["arms"] = "none", "sad", "slow_push", "none"
+        if prev.get("held"):      # the answer lands in silence, with nothing on top of it
+            b["cue"] = "none"
         if i == len(shots) - 1:   # end on a spike
             b["camera"] = "shake_heavy" if b["camera"] in ("none", "slow_push") else b["camera"]
         out.append(b)
