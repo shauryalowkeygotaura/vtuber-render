@@ -95,5 +95,5 @@ def test_subject_beats_raw_views():
 
 
 def test_a_line_that_points_at_nothing_is_not_a_hook():
-    assert hb.VAGUE.match("It gives him the code in ten seconds.") and hb.VAGUE.match("And they never told us.")
+    assert hb.VAGUE.match("It gives him the code in ten seconds.") and hb.VAGUE.match("And they never told us.") and hb.VAGUE.match("Number two, upload a photo.")
     assert not hb.VAGUE.match("Do you want to know the scariest thing about AI?") and not hb.VAGUE.match("Italy banned it.")

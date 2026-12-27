@@ -64,7 +64,8 @@ ABOUT = re.compile(r"\bA\.?I\b|artificial intelligence|chat ?gpt|\bgpt|openai|\b
                    r"\bagents?\b|phone calls?|on the phone|call cent|customer service|scam|voice|siri|alexa|computer|software|programm|"
                    r"\bcod(e|ing|er)|engineer|technolog|machine|silicon valley|start ?up|replace (you|us|jobs|people|workers)|"
                    r"interrupt|hesitat|accent|\bhindi\b|roblox|video games?", re.I)
-VAGUE = re.compile(r"(and |but |so )?(it|he|she|they|him|her|his|its|these|those|yeah|number \w+,|step \w+,|the best part|shout ?out|somebody requested|the next one)\b?", re.I)      # "It gives him the code": who? what?
+VAGUE = re.compile(r"(and |but |so )?((it|he|she|they|him|her|his|its|these|those|yeah|the best part|shout ?out|somebody requested|the next one)\b"
+                   r"|(number|step) \w+,)", re.I)      # "It gives him the code", "Number two, ...": the middle of something
 PENDING = 800                 # good videos kept for a later day
 
 
