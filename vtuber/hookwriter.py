@@ -157,6 +157,8 @@ def opening_problems(d: dict) -> list[str]:
     parts = re.split(r"(?<=[.!?])\s+", script)
     if len(parts[0].split()) < 4:
         probs.append("the first sentence is a fragment: open with one full, natural sentence")
+    if re.search(r"\b(?:that|this|the) (?:claim|skeptic|clip|video|quote|statement|speaker|line)\b", " ".join(parts[:2]), re.I):
+        probs.append("the opening talks about the clip instead of reacting to it: react like a friend, then ask")
     if not any(p.rstrip("\"'").endswith("?") for p in parts[:3]):
         probs.append("no question is asked in the first two sentences: ask the viewer's question out loud")
     said = _stems(" ".join(p for p in parts[:3] if not p.rstrip("\"'").endswith("?")))
@@ -197,16 +199,38 @@ def claims(script: str) -> str:
                     and not re.search(r"\bcomment\s+[\"']?\w+[\"']?,?\s+(?:and|below|to)\b", s, re.I))
 
 
+def ask(messages: list[dict], tokens: int) -> dict:
+    """One JSON answer. Groq refuses its own output when the model thinks past the limit, and throttles by the minute:
+    five of six topics died on that, not on their writing (2026-12-27). More room, a short wait, then again."""
+    import time  # noqa: PLC0415
+    from vtuber import groq_pool  # noqa: PLC0415
+    last: Exception | None = None
+    for room, wait in ((tokens, 2), (int(tokens * 1.6), 15), (int(tokens * 1.6), 40), (tokens, 0)):
+        try:
+            got = json.loads(groq_pool.chat(groq_pool.SMART, messages=messages, max_tokens=room, require_content=True,
+                                            response_format={"type": "json_object"}).choices[0].message.content)
+            if isinstance(got, dict):
+                return got
+            last = ValueError("not a JSON object")
+        except Exception as e:  # noqa: BLE001
+            if not isinstance(e, ValueError) and not any(x in str(e) for x in ("json_validate_failed", "429", "empty content")):
+                raise
+            last = e
+        time.sleep(wait)
+    raise RuntimeError(f"Groq gave no usable answer: {str(last)[:160]}")
+
+
 def review(d: dict, facts: str) -> list[str]:
     """What only a reader can judge, in one call: claims about the builder (events, clients, tools, results)
     that FACTS doesn't support (the 2026-12-03 draft made up 'a call from a clinic in Delhi'), and whether
     the answer line really answers the hook."""
-    script = claims(str(d.get("script", "")))
+    script = str(d.get("script", ""))
+    if d.get("promise"):                         # "I'll tell you at the end" is no claim, but it kept being flagged
+        script = script.replace(str(d["promise"]), "")
+    script = claims(script)
     if not script:
         return []
-    from vtuber import groq_pool  # noqa: PLC0415
-    r = groq_pool.chat(groq_pool.SMART, max_tokens=400, response_format={"type": "json_object"},
-                       require_content=True, messages=[{"role": "user", "content": (
+    got = ask([{"role": "user", "content": (
                            f"FACTS:\n{facts or '(none)'}\n\nSCRIPT:\n{script}\n\nList every statement in SCRIPT about "
                            "what the speaker built, did, used, earned, or who their clients are, that FACTS does not "
                            "state or directly imply. Opinions, questions and the CTA are fine.\n\n"
@@ -217,12 +241,8 @@ def review(d: dict, facts: str) -> list[str]:
                            "Then read SCRIPT as a stranger who knows nothing about the speaker. easy = true only if every "
                            "sentence follows from the one before and no name or term is left unexplained.\n"
                            'Reply JSON: {"invented": ["short quote", ...], "answered": true|false, '
-                           '"why": "<if false, what is missing, max 15 words>", "easy": true|false, "lost_at": "<the sentence that loses them>"}')}])
-    try:
-        got = json.loads(r.choices[0].message.content)
-        made = [str(x)[:80] for x in got.get("invented") or [] if str(x).strip()][:5]
-    except (ValueError, AttributeError, TypeError):
-        return []
+                           '"why": "<if false, what is missing, max 15 words>", "easy": true|false, "lost_at": "<the sentence that loses them>"}')}], 1000)
+    made = [str(x)[:80] for x in got.get("invented") or [] if str(x).strip()][:5]
     probs = ["invented, not in FACTS (remove or rephrase as opinion): " + "; ".join(made)] if made else []
     if got.get("answered") is False:
         probs.append(f"the answer line doesn't answer the hook's question: {str(got.get('why', ''))[:120]}")
@@ -235,7 +255,6 @@ def write(topic: str, ref: str = "", facts: str = "", tries: int = 6, stitched: 
           previous: list[str] | None = None) -> dict:
     """`ref`: the viral line to twist (for a stitch: the clip's exact opening words).
     `previous`: hooks already used, so every new one is fresh."""
-    from vtuber import groq_pool  # noqa: PLC0415
     previous = previous or []
     user = (f"Concept: {topic}\nFACTS: {facts or '(none given: every number must be [blank])'}"
             + (f"\nViral hook to steal and twist: {ref}" if ref else ""))
@@ -244,7 +263,9 @@ def write(topic: str, ref: str = "", facts: str = "", tries: int = 6, stitched: 
                  "shape must be 'stitch'. Your hook REACTS to that claim in one full, natural sentence and asks the reel's "
                  "question, so the clip becomes the question. Example: clip 'I'd like to book a haircut' -> 'That caller is "
                  "an AI. So what does it cost me to run my own?' The first two sentences together must contain that question "
-                 "with a question mark. Never echo a word of the clip as a fragment ('Learning algorithm?'), never give the "
+                 "with a question mark. Two short sentences beat one long one: react like a friend sitting next to the "
+                 "viewer (agree, laugh, worry, doubt), then ask. Never talk ABOUT the clip ('that claim', 'that skeptic', "
+                 "'this video says'). Never echo a word of the clip as a fragment ('Learning algorithm?'), never give the "
                  "answer away in the hook. The script ends by settling the question. The very next sentence is the PROMISE. Do not repeat the clip word for word.")
     if previous:
         user += "\nHooks already used (yours must be different in wording AND structure):\n- " + "\n- ".join(previous)
@@ -255,16 +276,9 @@ def write(topic: str, ref: str = "", facts: str = "", tries: int = 6, stitched: 
     msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
     last: dict = {}
     probs: list[str] = []
+    spare: tuple[int, dict] | None = None
     for _ in range(tries):
-        try:
-            resp = groq_pool.chat(groq_pool.SMART, messages=msgs, max_tokens=1400,
-                                  response_format={"type": "json_object"}, require_content=True)
-        except Exception as exc:  # noqa: BLE001
-            if "json_validate_failed" not in str(exc):
-                raise
-            probs = probs or ["the model's reply was not valid JSON"]   # Groq refused its own output: ask again
-            continue
-        last = json.loads(resp.choices[0].message.content)
+        last = ask(msgs, 2000)
         for k in ("hook", "script", "promise", "answer"):   # typography is mechanical: fix it here, don't spend a retry on it
             if isinstance(last.get(k), str):   # Orpheus refuses non-ASCII like U+2011 ("zero‑cost" killed run 47323217442)
                 last[k] = re.sub(r"\s*,\s*,", ",", DASH.sub(", ", last[k].translate(TYPO)))
@@ -273,10 +287,14 @@ def write(topic: str, ref: str = "", facts: str = "", tries: int = 6, stitched: 
             probs.append("hook not fresh: " + why)
         if not probs:
             probs = review(last, facts)
-        if not probs:
-            return last
-        msgs += [{"role": "assistant", "content": json.dumps(last)},
+            if not probs:
+                return last
+            if not any(x.startswith("invented") for x in probs) and (spare is None or len(probs) < spare[0]):
+                spare = (len(probs), last)          # follows every hard rule, only a matter of taste is left
+        msgs = msgs[:2] + [{"role": "assistant", "content": json.dumps(last)},
                  {"role": "user", "content": "Fix these and reply with the full JSON again: " + "; ".join(probs)}]
+    if spare:
+        return spare[1]
     raise RuntimeError("script still breaks the rules after retries: " + "; ".join(probs))
 
 

@@ -64,7 +64,7 @@ ABOUT = re.compile(r"\bA\.?I\b|artificial intelligence|chat ?gpt|\bgpt|openai|\b
                    r"\bagents?\b|phone calls?|on the phone|call cent|customer service|scam|voice|siri|alexa|computer|software|programm|"
                    r"\bcod(e|ing|er)|engineer|technolog|machine|silicon valley|start ?up|replace (you|us|jobs|people|workers)|"
                    r"interrupt|hesitat|accent|\bhindi\b|roblox|video games?", re.I)
-VAGUE = re.compile(r"(and |but |so )?(it|he|she|they|him|her|his|its|these|those)\b", re.I)      # "It gives him the code": who? what?
+VAGUE = re.compile(r"(and |but |so )?(it|he|she|they|him|her|his|its|these|those|yeah|number \w+,|step \w+,|the best part|shout ?out|somebody requested|the next one)\b?", re.I)      # "It gives him the code": who? what?
 PENDING = 800                 # good videos kept for a later day
 
 
@@ -457,6 +457,10 @@ def main() -> int:
     a = ap.parse_args()
     (ROOT / "output" / ".hunt").mkdir(parents=True, exist_ok=True)
     if a.stock:
+        from vtuber import groq_pool  # noqa: PLC0415
+        keys = groq_pool.api_keys()
+        if len(keys) > 2:                        # the last key is left for tonight's reel: both live on the same daily quota
+            groq_pool.api_keys = lambda: keys[:-1]
         stock(a.stock, a.credits, a.clips, a.minutes, a.read)
         return 0
     topics = {}

@@ -82,3 +82,14 @@ def test_a_line_nothing_shows_stays_in_the_world_it_is_in():
     lines = ["A thousand minutes cost a lot.", "My uncle likes this kind of thing.", "Silero waits for the pause."]
     marks = [{"cash": 9}, {"tag": 3, "ear": 2}, {"pause": 10}]
     assert scenes.cast(lines, "", lib, chat([{"i": i, "scores": m} for i, m in enumerate(marks)]), hold=True) == ["cash", "cash", "pause"]
+
+
+def test_a_vote_without_real_scene_names_is_no_vote(capsys):
+    lib = {"cash": "money piles up", "ear": "someone listening"}
+    seen = []
+
+    def model(messages):
+        seen.append(messages[0]["content"])
+        return json.dumps({"shots": [{"i": 0, "scores": {"best": 9, "second": 6}}, {"i": 1, "scores": {"best": 9}}]})
+    assert scenes.cast(["It is listening closely.", "The money is gone."], "", lib, model, hold=True) == ["ear", "cash"]
+    assert "fell back to keywords" in capsys.readouterr().err and "EXAMPLE" not in seen[0] and '"cash": 9' in seen[0]

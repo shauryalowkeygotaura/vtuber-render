@@ -23,8 +23,10 @@ numbered line pick the scene from the library that ACTS OUT what the line says, 
 The literal thing beats a metaphor. The line that promises the answer later gets the locked vault; the line that finally
 gives the answer gets the reward. Never use a scene twice. Neighbouring lines should look different from each other.
 One entry per numbered line, never merged; copy the line's first five words into "says".
-Reply JSON {"shots": [{"i": 0, "says": "first five words of it", "scores": {"best": 9, "second": 6, "third": 4}}]}
-Scores are 0 to 10: 9 or 10 shows the very thing the line names, 3 only shares its mood."""
+Reply JSON {"shots": [{"i": 0, "says": "first five words of it", "scores": {"EXAMPLE_A": 9, "EXAMPLE_B": 6, "EXAMPLE_C": 3}}]}
+The keys of "scores" are scene names copied from the library, the three best for that line. Scores are 0 to 10: 9 or 10
+shows the very thing the line means, 6 fits, 3 only shares a word or a mood. Judge the meaning, not matching words. If
+nothing fits, say so with low scores."""
 
 
 def catalogue(root: Path = LIBRARY) -> dict[str, str]:
@@ -59,6 +61,20 @@ def _overlap(line: str, about: str) -> int:
     return len(stems(line) & stems(about))
 
 
+def _marks(got: dict, lines: list[str], library: dict[str, str]) -> dict[int, dict[str, float]]:
+    """{line: {scene: score}} from one answer; anything malformed is dropped."""
+    marks: dict[int, dict[str, float]] = {}
+    for g in got.get("shots", []):
+        if not isinstance(g, dict) or (k := _whose(g, lines)) is None:
+            continue
+        if isinstance(g.get("scenes"), list):
+            marks[k] = {n: 8.0 - d for d, n in enumerate(g["scenes"]) if isinstance(n, str) and n in library}
+        elif isinstance(g.get("scores"), dict):
+            marks[k] = {n: float(v) for n, v in g["scores"].items()
+                        if n in library and isinstance(v, (int, float)) and not isinstance(v, bool)}
+    return marks
+
+
 def cast(lines: list[str], script: str = "", library: dict[str, str] | None = None, chat=None, hold: bool = False) -> list[str]:
     """One scene name per line, none twice until the library runs out."""
     library = catalogue() if library is None else library
@@ -74,17 +90,27 @@ def cast(lines: list[str], script: str = "", library: dict[str, str] | None = No
             def chat(messages):
                 return groq_pool.chat(groq_pool.SMART, max_tokens=2500, response_format={"type": "json_object"},
                                       require_content=True, messages=messages).choices[0].message.content
-        got = json.loads(chat([
-            {"role": "system", "content": PROMPT},
-            {"role": "user", "content": "Library:\n" + "\n".join(f"{n}: {t}" for n, t in library.items())
-             + f"\n\nScript: {script or ' '.join(lines)}\n\nLines:\n" + "\n".join(f"{i}: {x}" for i, x in enumerate(lines))}]))
-        for g in got.get("shots", []):
-            if isinstance(g, dict) and isinstance(g.get("scenes"), list) and (k := _whose(g, lines)) is not None:
-                marks[k] = {n: 8.0 - d for d, n in enumerate(g["scenes"]) if isinstance(n, str) and n in library}
-            elif isinstance(g, dict) and isinstance(g.get("scores"), dict) and (k := _whose(g, lines)) is not None:
-                marks[k] = {n: float(v) for n, v in g["scores"].items()
-                            if n in library and isinstance(v, (int, float)) and not isinstance(v, bool)}
-        wanted = {i: sorted(m, key=lambda n: -m[n]) for i, m in marks.items()}
+        some = (list(library) * 3)[:3]           # real names in the example: with "best" there, the model answered "best"
+        how = PROMPT
+        for tag, n in zip(("EXAMPLE_A", "EXAMPLE_B", "EXAMPLE_C"), some):
+            how = how.replace(tag, n)
+        ask = [{"role": "system", "content": how},
+               {"role": "user", "content": "Library:\n" + "\n".join(f"{n}: {t}" for n, t in library.items())
+                + f"\n\nScript: {script or ' '.join(lines)}\n\nLines:\n" + "\n".join(f"{i}: {x}" for i, x in enumerate(lines))}]
+        votes: list[dict[int, dict[str, float]]] = []
+        for _ in range(2):                       # one vote is a coin toss (2026-12-27: robots for "marks it as angry")
+            try:
+                votes.append(_marks(json.loads(chat(ask)), lines, library))
+            except Exception:  # noqa: BLE001 - one good vote is enough
+                if _ and not votes:
+                    raise
+        votes = [v for v in votes if any(v.values())]
+        if not votes:
+            raise ValueError("no vote named a scene from the library")
+        for i in {k for v in votes for k in v}:
+            mine = [v[i] for v in votes if i in v]
+            marks[i] = {n: sum(m.get(n, 0) for m in mine) / len(mine) for n in {n for m in mine for n in m}}
+        wanted = {i: sorted(m, key=lambda n: (-m[n], n)) for i, m in marks.items()}
     except Exception as e:  # noqa: BLE001 - a worse cast, never a lost reel
         print(f"  scene casting fell back to keywords: {str(e)[:100]}", file=sys.stderr)
     ranked = [([("comment")] if re.search(r"\bcomment\b", x, re.I) and "comment" in library else []) + wanted.get(i, [])
