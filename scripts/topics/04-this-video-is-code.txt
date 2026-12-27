@@ -1,4 +1,0 @@
-Was this video made by an AI video generator?
-No AI video model made any picture here. Every frame is drawn by code, HTML canvas and JavaScript, and rendered with ffmpeg. The whole reel is one continuous shot with no cuts. Every world is a different drawing style. The render runs on GitHub's computers, free for public repos. The answer: no, it is all code.
-CTA: comment CODE and I send how it works.
-SCRIPT: Was this video made by an AI video generator? Hold on to your guess, I'll tell you at the end. After that first clip, there is no camera. No footage. No editing app. Look at the background. Every world you see is drawn from nothing, thirty times a second, in one shot with no cuts. People type a prompt, wait, get a hand with six fingers, and roll the dice again. No generator touched this, every picture is code. Comment CODE and I send how it works.
