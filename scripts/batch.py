@@ -59,9 +59,10 @@ def _gh(*args: str, timeout: int = 60) -> str:
 
 def artifacts(kind: str) -> list[dict]:
     """Finished renders on GitHub, oldest first."""
-    raw = json.loads(_gh("api", f"repos/{OWNER}/{SOURCES[kind]}/actions/artifacts?per_page=30"))["artifacts"]
+    raw = json.loads(_gh("api", f"repos/{OWNER}/{SOURCES[kind]}/actions/artifacts?per_page=100"))["artifacts"]
     return sorted(({"id": f"{SOURCES[kind]}#{a['id']}", "name": a["name"], "run": str(a["workflow_run"]["id"]), "at": a["created_at"]}
-                   for a in raw if not a["expired"] and a["created_at"] >= SINCE), key=lambda a: a["at"])
+                   for a in raw if not a["expired"] and a["created_at"] >= SINCE
+                   and not a["name"].startswith(("test-", "mona_"))), key=lambda a: a["at"])
 
 
 def download(kind: str, art: dict, to: Path) -> None:
@@ -149,6 +150,7 @@ def build(box: Path, now: dt.datetime, listing=artifacts, fetch=download) -> tup
     today.mkdir(parents=True, exist_ok=True)
     sf = today / ".state.json"
     st = json.loads(sf.read_text(encoding="utf-8")) if sf.exists() else {"used": [], "since": {}}
+    st["used"] = [f"{SOURCES['reel']}#{u}" if isinstance(u, int) else u for u in st["used"]]      # how reels were noted at first
     fresh, notes = [], []
     for kind in SOURCES:
         slots = FROM_REEL if kind == "reel" else (kind,)

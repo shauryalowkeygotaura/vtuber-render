@@ -14,6 +14,8 @@ on:
   # 01:23 IST, done well before the 13:45 IST upload folder.
   schedule:
     - cron: "53 19 * * *"
+    # The second try, 04:23 IST: does nothing when tonight's reel is already there.
+    - cron: "53 22 * * *"
   workflow_dispatch:
     inputs:
       script:
@@ -76,6 +78,7 @@ env:
   IN_BACKGROUND: ${{ inputs.background || 'take' }}
   IN_STITCH: ${{ inputs.stitch || '' }}
   AUTO: ${{ github.event_name != 'workflow_dispatch' }}
+  RETRY: ${{ github.event.schedule == '53 22 * * *' }}
 
 jobs:
   render:
@@ -93,8 +96,15 @@ jobs:
           IN_HUNT: ${{ inputs.hunt }}
           IN_FACTS: ${{ inputs.facts }}
           HAS_GROQ: ${{ secrets.GROQ_API_KEY != '' || secrets.GROQ_API_KEYS != '' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if [ "$RETRY" = "true" ]; then     # a finished reel always leaves a commit
+            DONE=$(gh api "repos/$GITHUB_REPOSITORY/commits?since=$(date -u -d '14 hours ago' +%FT%TZ)&per_page=100" --jq '.[].commit.message')
+            if grep -qE '^(hunt|render): ' <<<"$DONE"; then
+              echo "::notice::tonight's reel is already done"; echo "SKIP=true" >> "$GITHUB_ENV"; exit 0
+            fi
+          fi
           if [ "$AUTO" = "true" ]; then
             if [ "$HAS_GROQ" != "true" ]; then
               echo "::notice::GROQ secrets not set yet: scheduled render skipped"; echo "SKIP=true" >> "$GITHUB_ENV"; exit 0
@@ -218,7 +228,7 @@ jobs:
         run: |
           mkdir -p assets/music/themes
           if [ -d /tmp/memes/themes ]; then cp /tmp/memes/themes/*.mp3 assets/music/themes/; fi
-          python -c "from vtuber import score; m = [k for k in score.SECTIONS if not score.track(k)]; print(f'::warning::no music for {m}: one flat bed, no silence' if m else 'music: all sections')"
+          python -c "import sys; from vtuber import score; m = [k for k in score.SECTIONS if not score.track(k)]; print('music: all sections') if not m else sys.exit(f'::error::no music for {m}')"
 
       - name: Face model
         if: env.SKIP != 'true'
@@ -273,11 +283,15 @@ jobs:
             fi
             STITCH_ARGS=(--stitch "$S")
           fi
-          python reel.py --script work/script.txt --name "$IN_NAME" --tts "$IN_TTS" \
-            --speed "$IN_SPEED" --workers "$IN_WORKERS" --background "$IN_BACKGROUND" "${STITCH_ARGS[@]}"
-          ls -la output
-          test -s "output/$IN_NAME.mp4"
-          [ -s "output/$IN_NAME.mix.wav" ] || echo "::warning::soundtrack mix failed: this reel has the DRY voice only (see 'soundtrack failed' above)"
+          # Two tries. A reel that fails scripts/check_reel.py is never handed over.
+          ok=""
+          for i in 1 2; do
+            if python reel.py --script work/script.txt --name "$IN_NAME" --tts "$IN_TTS" \
+                 --speed "$IN_SPEED" --workers "$IN_WORKERS" --background "$IN_BACKGROUND" "${STITCH_ARGS[@]}" \
+               && python scripts/check_reel.py "output/$IN_NAME.mp4" "edits/$IN_NAME.json"; then ok=1; break; fi
+            echo "::warning::try $i was not good enough"
+          done
+          [ -n "$ok" ] || { echo "::error::no good reel in 2 tries"; exit 1; }
           # reel + cover + captions, laid out the way scripts/batch.py on the PC picks them up
           SECS=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "output/$IN_NAME.mp4")
           TO=$(awk -v s="$SECS" 'BEGIN{print "instagram" (s<=90?",facebook":"") (s<=60?",snapchat":"")}')
@@ -311,6 +325,10 @@ jobs:
           fi
           if [ "$OUTCOME" != "success" ]; then
             echo "Render FAILED for \`$IN_NAME\`: $RUN_URL (script stays in the queue and retries next run)" >> "$GITHUB_STEP_SUMMARY"
+            # the first run of the night fails quietly: the second one tries again
+            if [ "$AUTO" = "true" ] && { [ "$RETRY" = "true" ] || [ "$GITHUB_EVENT_NAME" != "schedule" ]; }; then
+              gh issue create --title "No reel today" --body "Every try failed: $RUN_URL" --assignee "$GITHUB_REPOSITORY_OWNER" || true
+            fi
             exit 0
           fi
           {
@@ -326,6 +344,10 @@ jobs:
             echo "Close this issue once posted or rejected."
           } > review.md
           cat review.md >> "$GITHUB_STEP_SUMMARY"
+          LEFT=$(find scripts/topics -maxdepth 1 -name '*.txt' | wc -l)
+          if [ "$LEFT" -le 5 ] && [ -z "$(gh issue list --state open --search 'in:title "Reel topics are running out"' --json number --jq '.[].number')" ]; then
+            gh issue create --title "Reel topics are running out" --body "$LEFT left, one is used per day. Add some to scripts/topics (see Topics in CLAUDE.md)." --assignee "$GITHUB_REPOSITORY_OWNER" || true
+          fi
           gh label create render-review --color FBCA04 --description "Rendered, waiting for a human" --force >/dev/null || true
           gh issue create --title "Review reel: $IN_NAME (#${{ github.run_number }})" --body-file review.md \
             --label render-review --assignee "$GITHUB_REPOSITORY_OWNER" \

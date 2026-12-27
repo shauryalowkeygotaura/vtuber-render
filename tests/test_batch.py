@@ -82,3 +82,13 @@ def test_a_broken_render_or_no_internet_does_not_empty_the_folder(tmp_path):
 def test_captions_cannot_break_the_page(tmp_path):
     batch.build(tmp_path, NOW, **fake(tmp_path, {"reel": ["</textarea><script>x</script>"]}))
     assert "<script>x" not in (tmp_path / "today" / "index.html").read_text(encoding="utf-8")
+
+
+def test_only_real_unused_renders_are_offered(tmp_path, monkeypatch):
+    rows = [{"id": i, "name": n, "workflow_run": {"id": 1}, "created_at": "2026-12-28T00:00:00Z", "expired": False}
+            for i, n in ((1, "test-nobody-picked-up-58"), (2, "mona_tense-noir"), (3, "2026-12-28-reel-60"))]
+    monkeypatch.setattr(batch, "_gh", lambda *a, **k: json.dumps({"artifacts": rows}))
+    assert [a["name"] for a in batch.artifacts("reel")] == ["2026-12-28-reel-60"]
+    (tmp_path / "today").mkdir()
+    (tmp_path / "today" / ".state.json").write_text(json.dumps({"used": [3], "since": {}}), encoding="utf-8")
+    batch.build(tmp_path, NOW, listing=lambda k: batch.artifacts(k) if k == "reel" else [], fetch=lambda *a: 1 / 0)
