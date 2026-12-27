@@ -168,7 +168,7 @@ def mark_used(c: dict, hook: str) -> None:
     USED.parent.mkdir(parents=True, exist_ok=True)
     with USED.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps({"id": c["id"], "date": dt.date.today().isoformat(), "claim": c.get("claim", ""),
-                             "hook": hook}, ensure_ascii=False) + "\n")
+                             "hook": hook, "credit": c.get("credit", "")}, ensure_ascii=False) + "\n")
 
 
 HORIZON = 45.0        # seconds of each clip searched for the claim

@@ -1,4 +1,7 @@
-"""hunt_local.py -- the daily hook hunt, run on Shaurya's PC by a Windows scheduled task.
+"""hunt_local.py -- the BACKUP hook hunt, run on Shaurya's PC by a Windows scheduled task.
+
+GitHub finds its own clips now (vtuber/hookbank.py, the bank of saved TikTok clips). This only runs when GitHub made no reel
+in the last 20 hours, and looks on YouTube instead.
 
 Why local: GitHub's runners can SEARCH YouTube but every download hits the "confirm you're not a
 bot" wall (runs 47370548585, 47371324199). So this PC does only the part that needs YouTube:
@@ -106,6 +109,9 @@ def _hunt(dry: bool) -> int:
     queued = sorted(QUEUE.glob("*.txt"))
     if len(queued) >= MAX_QUEUE:
         log(f"queue already has {len(queued)} reels: no hunt today")
+        return 0
+    if run(["git", "log", "--since=20 hours ago", "--format=%h", "--", "scripts/done"]).stdout.strip():
+        log("GitHub already made today's reel: nothing to hunt")
         return 0
     topics = sorted(TOPICS.glob("*.txt"))
     if not topics:

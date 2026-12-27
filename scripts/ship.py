@@ -54,6 +54,8 @@ def snap_caption(body: str, tags: str) -> str:
     """The opening of the caption, short enough for Spotlight. A music credit is a licence term, so it always stays."""
     who = re.search(r"^Music:.*? by ([^(\n]+?) \(.*(CC BY [\d.]+)", body, re.M)
     credit = f" Music: {who[1]}, {who[2]}" if who else ""
+    clip = re.search(r"^Clip: (@[\w.]{2,30}) on ", body, re.M)
+    credit += f" Clip: {clip[1]}" if clip else ""
     if "CC BY" in body and not who:
         raise SystemExit('write the music credit as "Music: <tracks> by <name> (<site>), CC BY 4.0"')
     room, text = SNAP_CAPTION - len(credit), ""
@@ -72,10 +74,12 @@ def auto_caption(edit: dict, used: list[dict]) -> str:
     """The caption of a reel rendered unattended: its opening, its comment request, and the credits the licences ask for."""
     from vtuber import score
     said = [x.strip() for x in re.split(r"(?<=[.?!])\s+", edit["script"].strip()) if x.strip()]
-    clip = next((u["id"] for u in reversed(used) if u.get("hook") and u["hook"].strip()[:30] == edit["script"].strip()[:30]), "")
+    clip = next((u for u in reversed(used) if u.get("hook") and u["hook"].strip()[:30] == edit["script"].strip()[:30]), {})
     lines = [" ".join(said[:2]), "", said[-1], ""]
-    if re.fullmatch(r"[A-Za-z0-9_-]{11}", clip):
-        lines.append(f"Clip: youtu.be/{clip}")
+    if clip.get("credit"):
+        lines.append(f"Clip: {clip['credit']}")
+    elif re.fullmatch(r"[A-Za-z0-9_-]{11}", clip.get("id", "")):
+        lines.append(f"Clip: youtu.be/{clip['id']}")
     lines.append(score.credit(edit["beats"]))
     return "\n".join(lines).strip() + "\n#voiceai #aiagents #python #buildinpublic"
 

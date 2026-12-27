@@ -1,15 +1,16 @@
 # Renders a reel on GitHub's machine instead of the PC. Actions tab -> render -> Run workflow.
 # The mp4 + edit plan come back as a downloadable artifact. Nothing is posted anywhere.
 # Scheduled runs render the oldest script in scripts/queue/ (then move it to scripts/done/);
-# an empty queue or missing GROQ secret skips the run cleanly.
+# with an empty queue it picks a topic from scripts/topics/ and finds the hook clip itself.
 name: render
 
 on:
-  # A script lands in scripts/queue/ (the hunt on Shaurya's PC pushes it): render it straight away.
+  # A script lands in scripts/queue/: render it straight away.
   push:
     branches: [main]
     paths: ["scripts/queue/*.txt"]
-  # Second chance for a render that failed. GitHub starts timers 3 to 7 hours late, so this one is early:
+  # The daily reel: the oldest queued script, or, with an empty queue, a waiting topic and a hook clip found here
+  # (vtuber/hookbank.py). GitHub starts timers 3 to 7 hours late, so this one is early:
   # 01:23 IST, done well before the 13:45 IST upload folder.
   schedule:
     - cron: "53 19 * * *"
@@ -46,7 +47,7 @@ on:
         options: [take, scenes, explain, none]
         default: take
       hunt:
-        description: "Hunt on CI (experimental: YouTube blocks downloads from GitHub, use scripts/hunt_local.py). The reel point."
+        description: "auto = pick a waiting topic and a saved clip from the hook bank. Anything else is one reel point hunted on YouTube (GitHub is usually blocked)."
         required: false
         default: ""
       facts:
@@ -99,10 +100,12 @@ jobs:
               echo "::notice::GROQ secrets not set yet: scheduled render skipped"; echo "SKIP=true" >> "$GITHUB_ENV"; exit 0
             fi
             IN_FILE=$(ls scripts/queue/*.txt 2>/dev/null | sort | head -1 || true)
-            # scripts/topics/ is hunted on Shaurya's PC (scripts/hunt_local.py, ~08:45 IST): YouTube refuses
-            # downloads from GitHub's runners, so the cron only renders what that hunt queued.
             if [ -z "$IN_FILE" ]; then
-              echo "::notice::scripts/queue/ is empty: nothing to render (did the local hunt run?)"; echo "SKIP=true" >> "$GITHUB_ENV"; exit 0
+              if ls scripts/topics/*.txt >/dev/null 2>&1; then
+                IN_HUNT=auto      # vtuber/hookbank.py picks the topic and the clip, right here
+              else
+                echo "::notice::no queued script and no topics left"; echo "SKIP=true" >> "$GITHUB_ENV"; exit 0
+              fi
             fi
           fi
           if [ "$AUTO" = "true" ] && [ -n "$IN_FILE" ]; then
@@ -129,7 +132,11 @@ jobs:
               || { echo "::error::stitch must be clip:<name>.mp4 or a plain https URL"; exit 1; }
             printf '%s' "$IN_STITCH" > work/stitch.url
           fi
-          if [ -n "$IN_HUNT" ]; then
+          if [ "$IN_HUNT" = "auto" ]; then
+            echo "HUNT=true" >> "$GITHUB_ENV"
+            [ "$IN_NAME" != "reel" ] || echo "IN_NAME=$(TZ=Asia/Kolkata date +%F)-reel" >> "$GITHUB_ENV"
+            echo "(written by the hunt step)" > work/script.txt
+          elif [ -n "$IN_HUNT" ]; then
             # whitelist: plain text only, it becomes a CLI argument
             # ' is fine: the text is only ever used quoted. Length checked apart: POSIX regex caps {m,n} at 255.
             TXT_RE="^[A-Za-z0-9 ,.:;\$%&()/+?!'-]+\$"
@@ -228,9 +235,14 @@ jobs:
           GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
         run: |
           set -euo pipefail
-          TOPIC=$(cat work/hunt_topic.txt); FACTS=$(cat work/hunt_facts.txt)
           mkdir -p work/stitch
-          python -m vtuber.hookhunt "$TOPIC"
+          if [ -s work/hunt_topic.txt ]; then
+            python -m vtuber.hookhunt "$(cat work/hunt_topic.txt)"
+          else
+            python -m vtuber.hookbank --pick /tmp/memes/hooks --out work
+            echo "TOPIC_FILE=$(cat work/hunt_file.txt)" >> "$GITHUB_ENV"
+          fi
+          TOPIC=$(cat work/hunt_topic.txt); FACTS=$(cat work/hunt_facts.txt)
           ok=""
           for i in 1 2 3; do   # the writer's rule gates sometimes need a reroll
             if python -m vtuber.hookwriter "$TOPIC" --last --facts "$FACTS" --clip-dir work/stitch; then ok=1; break; fi

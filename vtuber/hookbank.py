@@ -1,0 +1,408 @@
+"""hookbank.py -- a bank of hook clips, stocked while the Tapline credits last (they expire 2027-01-30).
+
+YouTube refuses GitHub's runners. Tapline lists TikToks with their views, the creator's own "others may stitch
+this" switch, AI and paid-ad labels, captions and the video link. The link dies within hours, so the clip itself
+is saved. Two halves, both on GitHub:
+
+  --stock   (daily, in the PRIVATE repo vtuber-render-memes) sweep hashtags and channels, a page deeper every day;
+            read the captions; keep only videos with a line that stops a scroller; cut that line out and save it
+  --pick    (daily, in the render job) weigh every saved line against every waiting topic, take the best pair.
+            Needs no Tapline, so it goes on working after the credits are gone.
+
+The shelf: hooks/index.json (one line per clip), hooks/<id>.mp4, hooks/state.json (how far each sweep got).
+
+    python -m vtuber.hookbank --stock hooks --credits 2900 --clips 40
+    python -m vtuber.hookbank --pick /tmp/memes/hooks --out work
+
+--stock needs TAPLINE_API_KEY; both need the Groq keys.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from vtuber import hookhunt, stitch
+
+ROOT = Path(__file__).resolve().parents[1]
+TOPICS = ROOT / "scripts" / "topics"
+API = "https://api.tapline.sh"
+TAGS = tuple("""artificialintelligence ai chatgpt openai samaltman elonmusk jensenhuang geoffreyhinton aijobs futureofwork
+aivoice deepfake callcenter customerservice aiagents technews robots podcast agi machinelearning tech technology innovation
+startup entrepreneur business coding programmer softwareengineer developer billgates markzuckerberg jeffbezos stevejobs
+nvidia google gemini claudeai anthropic aitools automation jobs careeradvice money productivity future robotics humanoid
+scamalert scamcalls voicecloning phonecall siri alexa gaming roblox gamedev aivideo sora hollywood language hindi
+bilingual accent communication negotiation sales smallbusiness psychology listening interruptions education""".split())
+CHANNELS = tuple("""steven theeconomist businessinsider cnbc bloomberg wsj bbcnews 60minutes ted wired cnn nbcnews abcnews
+cbsnews forbes fortune fastcompany nytimes washingtonpost guardian dwnews skynews time garyvee thisweekinstartups
+lexfridman joerogan hubermanlab neildegrassetyson billnye mkbhd""".split())
+MIN_VIEWS = 150_000
+MIN_SCORE, MIN_LOOK = 8, 6
+PER_CREATOR = 8              # of one creator on the shelf: variety
+LISTEN = 90.0                 # seconds of each video transcribed
+MAX_BYTES = 80 << 20
+VID = re.compile(r"^\d{15,22}$")
+HANDLE = re.compile(r"^[A-Za-z0-9._]{2,30}$")
+HOST = re.compile(r"^https://[a-z0-9-]+(\.[a-z0-9-]+)*\.(tiktokcdn(-[a-z]+)?\.com|tiktokv\.(com|eu|us))/", re.I)
+# A reel that sells must never open on someone's worst day.
+GRIEF = re.compile(r"suicid|murder|victim|\bdeath|\bdied\b|killed|funeral|abuse|assault|\bwar\b|shooting|terroris|genocide|\brape", re.I)
+
+
+spent = 0                     # credits charged in this run, as the API reports them
+
+
+def call(path: str, **q) -> dict:
+    """One Tapline request. Raises with the API's own message; the key is never shown."""
+    key = os.environ.get("TAPLINE_API_KEY", "")
+    if not key:
+        raise SystemExit("TAPLINE_API_KEY is not set (Doppler portfolio/dev, or the GitHub repo's secrets)")
+    req = urllib.request.Request(f"{API}{path}?{urllib.parse.urlencode(q)}", headers={"X-API-Key": key, "User-Agent": "clip-search/1.0"})
+    global spent
+    for wait in (5, 20, 0):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                spent += int(r.headers.get("x-credits-charged") or 1)
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 402, 403):
+                raise SystemExit(f"tapline {e.code}: key refused or out of credits: {e.read()[:160]!r}")
+            err = f"{e.code} {e.read()[:120]!r}"
+            if e.code < 500 and e.code != 429:
+                break
+        except (OSError, ValueError) as e:
+            err = repr(e)[:120]
+        time.sleep(wait)
+    raise RuntimeError(f"tapline {path}: {err}")
+
+
+def video_url(v: dict) -> str:
+    """Its sharpest unwatermarked file on TikTok's own servers."""
+    m = v.get("media") or {}
+    files = [m.get("download_no_watermark") or {}, *(m.get("playback_variants") or [])]
+    size = lambda f: int((re.search(r"_(\d{3,4})p", f.get("url_key") or "") or [0, 0])[1])  # noqa: E731
+    for f in sorted(files, key=size, reverse=True):
+        for u in f.get("url_list") or []:
+            if HOST.match(u):
+                return u
+    return ""
+
+
+def captions_url(v: dict) -> str:
+    for c in (v.get("media") or {}).get("captions") or []:
+        if c.get("language_code") == "en" and c.get("format") == "webvtt" and HOST.match(c.get("url") or ""):
+            return c["url"]
+    return ""
+
+
+def to_clip(v: dict) -> dict | None:
+    """A TikTok as a bank entry, or None if it may not or should not open one of our reels."""
+    may, labels, who = v.get("restrictions") or {}, v.get("ai_labels") or {}, (v.get("author") or {}).get("unique_id") or ""
+    views, text = int((v.get("statistics") or {}).get("play_count") or 0), str(v.get("description") or "")
+    secs = int((v.get("media") or {}).get("duration_ms") or 0) / 1000
+    if not (VID.match(str(v.get("aweme_id"))) and HANDLE.match(who) and views >= MIN_VIEWS and 5 <= secs <= 900):
+        return None
+    if not may.get("allow_stitch") or may.get("is_private") or labels.get("is_ai_generated"):
+        return None
+    if v.get("is_paid_partnership") or v.get("is_paid_content") or GRIEF.search(text):
+        return None
+    if ((v.get("media") or {}).get("original_language") or v.get("description_language") or "en") not in ("en", "un"):
+        return None
+    return {"by": who, "text": text[:200], "views": views, "secs": round(secs),
+            "url": f"https://www.tiktok.com/@{who}/video/{v['aweme_id']}", "src": video_url(v), "cc": captions_url(v)}
+
+
+def ask(prompt: str) -> dict:
+    """Groq's JSON answer, {} when it keeps failing: an empty reply (it thinks past its budget) must not end the hunt."""
+    from vtuber import groq_pool  # noqa: PLC0415
+    for room in (3000, 5000):
+        try:
+            if d := hookhunt._json(groq_pool.SMART, prompt, room):
+                return d
+        except Exception as e:  # noqa: BLE001
+            print(f"  groq: {str(e)[:110]}", file=sys.stderr)
+    return {}
+
+
+def download(c: dict, out: Path) -> Path:
+    """The video file. Its link lives a few hours, so an old one is asked for again."""
+    for fresh in (False, True):
+        if fresh:
+            d = call("/v1/tiktok/video", url=c["url"])
+            c["src"] = video_url(d.get("video") or d)
+        if not HOST.match(c.get("src") or ""):
+            continue
+        try:
+            with urllib.request.urlopen(urllib.request.Request(c["src"], headers={"User-Agent": "Mozilla/5.0"}), timeout=60) as r:
+                data = r.read(MAX_BYTES + 1)
+            if 50_000 < len(data) <= MAX_BYTES:
+                out.write_bytes(data)
+                return out
+        except OSError:
+            continue
+    raise RuntimeError("no working video link")
+
+
+def listen(k: str, c: dict, work: Path) -> list[list]:
+    from vtuber import performance  # noqa: PLC0415
+    d = work / k
+    d.mkdir(parents=True, exist_ok=True)
+    clip = download(c, d / "full.mp4")
+    if not stitch._probe(clip)[1]:
+        return []
+    lines = hookhunt.candidate_lines(performance.transcribe(str(stitch._audio_only(clip, LISTEN, d / "a.wav"))), horizon=LISTEN)
+    return [[s, e, t] for s, e, t in lines if hookhunt.is_english(t) and len(t.split()) >= 5 and not GRIEF.search(t)]
+
+
+def sweep(state: dict, credits: int, minutes: float, log=print) -> dict[str, dict]:
+    """Next page of every source, over and over, until the day's credits or minutes are used. New usable videos by id."""
+    at, stop, found, listed = state.setdefault("at", {}), time.time() + minutes * 60, {}, 0
+    seen = state.setdefault("seen", {})
+    sources = [("tag", t) for t in TAGS] + [("who", h) for h in CHANNELS]
+
+    def one(src: tuple) -> list[dict]:
+        kind, name = src
+        key = f"{kind}:{name}"
+        cur = at.get(key, 0)
+        q = {"hashtag": name} if kind == "tag" else {"handle": name, "sort_by": "popular"}
+        if cur:
+            q["cursor"] = cur
+        try:
+            d = call("/v1/tiktok/search/hashtag" if kind == "tag" else "/v1/tiktok/profile/videos", **q)
+        except RuntimeError as e:
+            log(f"  {key}: {e}")
+            at[key] = 0
+            state.setdefault("dead", {})[key] = state.get("dead", {}).get(key, 0) + 1
+            return []
+        nxt = d.get("cursor") or (d.get("pagination") or {}).get("next_cursor")
+        at[key] = nxt if nxt and d.get("has_more", True) else 0       # the end: start over, new videos come in on top
+        return d.get("videos") or []
+
+    while spent < credits and time.time() < stop:
+        live = [x for x in sources if state.get("dead", {}).get(":".join(x), 0) < 5][:max(0, credits - spent)]
+        if not live:
+            break
+        with ThreadPoolExecutor(max_workers=4) as ex:       # Tapline allows 5 requests a second
+            for videos in ex.map(lambda x: one(x) if time.time() < stop else [], live):
+                listed += len(videos)
+                for v in videos:
+                    if (c := to_clip(v)) and c["cc"] and str(v["aweme_id"]) not in seen:
+                        found[str(v["aweme_id"])] = c
+    log(f"{listed} videos listed for {spent} credits, {len(found)} new ones we may stitch")
+    return found
+
+
+def words(c: dict) -> str:
+    """What is said, from TikTok's own captions: free, so thousands can be read."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(c["cc"], headers={"User-Agent": "Mozilla/5.0"}), timeout=30) as r:
+            vtt = r.read(400_000).decode("utf-8", "replace")
+    except OSError:
+        return ""
+    rows = [x.strip() for x in vtt.splitlines() if x.strip() and "-->" not in x and not x.startswith("WEBVTT") and not x.strip().isdigit()]
+    return " ".join(rows)[:900]
+
+
+def promising(found: dict, n: int, log=print) -> list[str]:
+    """The videos whose words hold a line worth stitching, strongest first. n = how many are read, most viewed first."""
+    ids = sorted(found, key=lambda k: -found[k]["views"])[:n]
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        said = dict(zip(ids, ex.map(lambda k: words(found[k]), ids)))
+    ids = [k for k in ids if len(said[k].split()) >= 12 and not GRIEF.search(said[k])]
+    packs = [ids[i:i + 10] for i in range(0, len(ids), 10)]
+
+    def judge(pack: list[str]) -> list[tuple[int, str]]:
+        d = ask("What is said in viral TikToks:\n" + "\n".join(f"{i}: (@{found[k]['by']}) {said[k]}" for i, k in enumerate(pack)) + (
+            "\n\nI open short reels about AI, voice agents, phone calls, coding, jobs, money and business by playing ONE sentence "
+            "from someone else's video, then answering it. Score each video 1-10 on whether a REAL PERSON in it says a sentence "
+            "that works: bold, surprising or worrying, complete on its own, sincere, about technology, AI, work, talking or money. "
+            "9-10 = a stranger stops scrolling; 5 = flat; 1-3 = tutorial, product pitch, song, skit, party politics, tragedy, chit-chat.\n"
+            'Reply JSON: {"scores": [{"video": <number>, "score": 1-10}]}'))
+        out = []
+        for x in d.get("scores", []):
+            try:
+                i, sc = int(x["video"]), int(x["score"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if 0 <= i < len(pack) and sc >= 7:
+                out.append((sc, pack[i]))
+        return out
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        good = [x for part in ex.map(judge, packs) for x in part]
+    log(f"read {len(ids)}, {len(good)} hold a promising line")
+    return [k for sc, k in sorted(good, key=lambda x: (-x[0], -found[x[1]]["views"]))]
+
+
+def best_line(c: dict) -> dict | None:
+    """The one sentence worth stealing, as an index entry, or None."""
+    lines = c["lines"][:60]
+    if not lines:
+        return None
+    d = ask(f"Lines from a viral TikTok by @{c['by']} ({c['text'][:120]!r}):\n" + "\n".join(f"{i}: {x[2]}" for i, x in enumerate(lines)) + (
+        "\n\nOne line will open a short reel by someone who builds AI; they play it, then answer it. Pick the strongest: it makes "
+        "sense with no context (no 'he', 'this', 'that' pointing at something unheard), it is a bold claim, a fear or a question, "
+        "and it is said sincerely. Score 1-10: 9-10 = you must hear the reply; 8 = strong; 5 = flat; 1-3 = greeting, sponsor, "
+        "half a thought, party politics or somebody's tragedy.\n"
+        'Reply JSON: {"line": <number>, "score": 1-10, "claim": "<= 12 words", "about": "2-5 words", '
+        '"speaker": "the talker\'s name if the caption makes it certain, else empty"}'))
+    try:
+        i, sc = int(d["line"]), int(d["score"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not 0 <= i < len(lines) or sc < MIN_SCORE:
+        return None
+    return {"at": lines[i][:2], "says": lines[i][2], "score": sc, "claim": str(d.get("claim", ""))[:120],
+            "about": str(d.get("about", ""))[:60], "speaker": stitch.clean_label(str(d.get("speaker") or ""))}
+
+
+def cut(clip: Path, start: float, end: float, out: Path) -> None:
+    """Just the line, in its own shape; the render adds the frame and the name."""
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{start:.2f}", "-i", str(clip), "-t", f"{end - start:.2f}",
+                        "-vf", "scale='min(1080,iw)':-2", "-c:v", "libx264", "-crf", "21", "-preset", "medium", "-pix_fmt", "yuv420p",
+                        "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(out)], capture_output=True, text=True, timeout=180)
+    if r.returncode or not out.exists():
+        raise RuntimeError(f"cut: {r.stderr.strip()[-120:]}")
+
+
+def read(p: Path) -> dict:
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+
+def write(p: Path, d: dict) -> None:
+    p.write_text(json.dumps(d, ensure_ascii=False, indent=0) + "\n", encoding="utf-8", newline="\n")
+
+
+def stock(shelf: Path, credits: int, clips: int, minutes: float, look_at: int, log=print) -> int:
+    shelf.mkdir(parents=True, exist_ok=True)
+    index, state = read(shelf / "index.json"), read(shelf / "state.json")
+    today, stop, added = time.strftime("%Y-%m-%d"), time.time() + minutes * 60, 0
+    work = ROOT / "output" / ".hunt"
+    try:
+        found = {k: c for k, c in sweep(state, credits, minutes * 0.5, log).items() if k not in index}
+        for k in sorted(found, key=lambda k: -found[k]["views"])[:look_at]:
+            state["seen"][k] = today
+
+        def one(k: str) -> dict | None:
+            c = found[k]
+            if time.time() > stop or added >= clips or sum(x["by"] == c["by"] for x in index.values()) >= PER_CREATOR:
+                return None
+            d = work / k
+            try:
+                c["lines"] = listen(k, c, work)
+                if not (b := best_line(c)):
+                    return None
+                real, why, looks = hookhunt.is_real(hookhunt._frames(d / "full.mp4", *b["at"], d), b["says"], b["about"])
+                if not real or looks < MIN_LOOK:
+                    log(f"  no: @{c['by']} {b['says'][:60]!r} (real {real}, looks {looks}: {why})")
+                    return None
+                cut(d / "full.mp4", *b["at"], shelf / f"{k}.mp4")
+                return {**{x: c[x] for x in ("by", "text", "views", "url")}, **b, "looks": looks, "added": today}
+            except Exception as e:  # noqa: BLE001 -- one bad video never ends the day
+                log(f"  skip @{c['by']}: {str(e)[:100]}")
+                return None
+            finally:
+                shutil.rmtree(d, ignore_errors=True)
+        ids = promising(found, look_at, log)
+        with ThreadPoolExecutor(max_workers=3) as ex:
+            for k, got in zip(ids, ex.map(one, ids)):
+                if got:
+                    index[k] = got
+                    added += 1
+                    log(f"  + {got['score']}/10 @{got['by']} {got['views']:,}: {got['says']!r}")
+    finally:
+        state["credits"] = state.get("credits", 0) + spent
+        write(shelf / "index.json", index)
+        write(shelf / "state.json", state)
+    log(f"{added} clips added, {len(index)} on the shelf, {state['credits']} credits used so far")
+    return added
+
+
+def pairs(index: dict, topics: dict[str, str], used: set) -> list[tuple[int, str, str]]:
+    """(score, clip, topic), best first: every free line on the shelf against every topic."""
+    ids = [k for k in index if k not in used]
+    packs = [ids[i:i + 50] for i in range(0, len(ids), 50)]
+
+    def judge(pack: list[str]) -> list[tuple[int, str, str]]:
+        d = ask("Lines real people say in viral clips:\n" + "\n".join(f"{i}: {index[k]['says']}" for i, k in enumerate(pack)) +
+                "\n\nMy short reels, each answers one question:\n" + "\n".join(f"{t}: {q}" for t, q in topics.items()) + (
+                "\n\nA reel OPENS on one line, then I react to it and answer my question. Give the pairs where the line sets the reel up "
+                "best and my reel is a natural, honest reply to it. It need not be the same subject word for word, but a stranger must see "
+                "the link at once. Score 1-10: 9-10 = made for each other; 8 = clear and strong; 5 = you have to explain the link. "
+                "Up to 8 pairs, best first; none if none reach 7.\n"
+                'Reply JSON: {"pairs": [{"line": <number>, "reel": "<name>", "score": 1-10}]}'))
+        out = []
+        for x in d.get("pairs", []):
+            try:
+                i, t, sc = int(x["line"]), str(x["reel"]), int(x["score"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if 0 <= i < len(pack) and t in topics and sc >= MIN_SCORE:
+                out.append((sc, pack[i], t))
+        return out
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        out = [x for part in ex.map(judge, packs) for x in part]
+    return sorted(out, key=lambda x: (-x[0], -index[x[1]]["score"], -index[x[1]]["views"], x[2]))
+
+
+def pick(shelf: Path, topics: dict[str, str], checks: int = 10, log=print) -> dict:
+    index = {k: c for k, c in read(shelf / "index.json").items() if (shelf / f"{k}.mp4").exists()}
+    work = ROOT / "output" / ".hunt"
+    for sc, k, t in pairs(index, topics, hookhunt.used())[:checks]:
+        c, clip = index[k], shelf / f"{k}.mp4"
+        secs = stitch._probe(clip)[0]
+        d = work / k
+        d.mkdir(parents=True, exist_ok=True)
+        real, why, looks = hookhunt.is_real(hookhunt._frames(clip, 0, secs, d), c["says"], f"{topics[t]} (AI, technology, phone calls)")
+        log(f"  {sc}/10, looks {looks}, real {real} | {t} | @{c['by']}: {c['says']!r} ({why})")
+        if real and looks >= MIN_LOOK:
+            return {"id": k, "title": c["text"], "channel": f"@{c['by']}", "views": c["views"], "url": c["url"], "clip": str(clip),
+                    "start": 0.0, "end": round(secs, 2), "cut": round(secs, 2), "says": c["says"], "claim": c["claim"], "score": sc,
+                    "looks": looks, "speaker": c["speaker"] or f"@{c['by']}", "credit": f"@{c['by']} on TikTok", "topic_file": t}
+    raise RuntimeError(f"none of the {len(index)} saved clips fits the {len(topics)} waiting topics well enough")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    what = ap.add_mutually_exclusive_group(required=True)
+    what.add_argument("--stock", type=Path, metavar="SHELF")
+    what.add_argument("--pick", type=Path, metavar="SHELF")
+    ap.add_argument("--out", type=Path, default=Path("work"))
+    ap.add_argument("--credits", type=int, default=2900, help="Tapline credits to spend today")
+    ap.add_argument("--clips", type=int, default=40, help="stop after saving this many")
+    ap.add_argument("--read", type=int, default=250, help="videos whose words are judged")
+    ap.add_argument("--minutes", type=float, default=30)
+    a = ap.parse_args()
+    (ROOT / "output" / ".hunt").mkdir(parents=True, exist_ok=True)
+    if a.stock:
+        stock(a.stock, a.credits, a.clips, a.minutes, a.read)
+        return 0
+    topics = {}
+    for p in sorted(TOPICS.glob("*.txt")):
+        rows = [x.strip() for x in p.read_text(encoding="utf-8").splitlines() if x.strip()]
+        if rows:
+            topics[p.stem] = rows
+    if not topics:
+        print("no topics waiting in scripts/topics/")
+        return 3
+    found = pick(a.pick, {t: r[0] for t, r in topics.items()})
+    hookhunt.LAST.write_text(json.dumps(found, indent=1, ensure_ascii=False), encoding="utf-8")
+    a.out.mkdir(parents=True, exist_ok=True)
+    rows = topics[found["topic_file"]]
+    (a.out / "hunt_topic.txt").write_text(rows[0], encoding="utf-8")
+    (a.out / "hunt_facts.txt").write_text(" ".join(rows[1:]), encoding="utf-8")
+    (a.out / "hunt_file.txt").write_text(f"scripts/topics/{found['topic_file']}.txt", encoding="utf-8")
+    print(json.dumps({k: found[k] for k in ("url", "views", "says", "speaker", "score", "looks", "topic_file")}, indent=1, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -54,6 +54,16 @@ def fetch(url: str, dest_dir: Path, seconds: float = MAX_S + 4) -> Path:
                        capture_output=True, text=True, timeout=300)
     got = sorted(dest_dir.glob("stitch.*"))
     if r.returncode != 0 or not got:
+        # ffmpeg asking for a part of the video gets "403 forbidden" on about half of them (exit 3436169992,
+        # 2026-12-27). yt-dlp's own downloader does not: take a small whole copy instead.
+        for old in got:
+            old.unlink()
+        r = subprocess.run(cmd + ["--no-playlist", "-q", "--no-warnings", "--max-filesize", "150M",
+                                  "-f", "bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]/b[height<=720]",
+                                  "--merge-output-format", "mp4", "-o", str(out), "--", url],
+                           capture_output=True, text=True, timeout=300)
+        got = sorted(dest_dir.glob("stitch.mp4"))
+    if r.returncode != 0 or not got:
         raise RuntimeError(f"stitch: download failed: {(r.stderr or r.stdout)[-300:]}")
     return got[0]
 
