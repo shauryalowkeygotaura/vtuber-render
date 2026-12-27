@@ -69,3 +69,8 @@ Pinned in `skills.lock.json`; vendored code lives in `vendor/skill-repos/`. Both
 
 ## Sounds
 `vtuber/sfx.py` takes a real CC0/CC BY recording from Openverse; if none fits, earshot renders one (local only, `%LOCALAPPDATA%/earshot`, not on CI).
+
+## Stakes (2026-12-27)
+Order: clip, question, promise, the normal way as one person's loss, proof, WORST MOMENT (one what-if line: Picture / Imagine / Think of, no "I", no number), answer, CTA.
+`talk.synth_script` holds 0.8 s of silence before the answer (about 0.5 s after the speed-up). `score.py` plays a tense track under the worst line, stops dead in the pause, and starts the win track on the answer.
+`hookwriter.label` reads the answer and worst line off the script when the model miscopies them; `in_facts` stops the judge from calling a fact an invention.

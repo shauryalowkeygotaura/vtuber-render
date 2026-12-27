@@ -70,13 +70,19 @@ Rules, from a creator who grew to a million followers:
    c. THE NORMAL WAY: 1-2 short sentences right after the promise: what everyone else pays, waits or puts up
       with, as a concrete number from FACTS. Without it the answer has nothing to beat ("zero dollars" only
       lands after "a thousand minutes can cost you three hundred dollars"). No number in FACTS: say it plainly.
+      Tell it as ONE person losing something they care about (a caller, a player, you), never as an industry:
+      "the caller waits, hears nothing, and hangs up", not "platforms have latency".
    d. PROOF: 3-5 short sentences of what you built, tried or measured, each one getting closer. One pattern
       break in here ("wait", a quick self-correction).
-   e. ANSWER, the reward: the LAST sentence before the CTA, 6-14 words. It answers the hook's question
+   e. THE WORST MOMENT: the ONE sentence right before the ANSWER, 6-18 words, starting with "Picture", "Imagine" or
+      "Think of". That same person, at the second it goes wrong, and what they lose. One thing you could film.
+      It is a what-if: never "I", never "my client", never a number, never say it really happened.
+      The voice then stops, the music cuts out, and the ANSWER lands in silence.
+   f. ANSWER, the reward: the LAST sentence before the CTA, 6-14 words. It answers the hook's question
       directly and concretely: name the thing, the number or yes/no. Someone who heard only the hook and this
       line would be satisfied. Never "it depends", never a tease. Nothing before it may give it away,
       and it must say something NEW: never the hook again in other words.
-   f. CTA (rule 5).
+   g. CTA (rule 5).
    Every sentence follows from the one before it, so a stranger who knows no jargon can retell it: first WHAT
    the thing is in plain words, then what it does, then why that matters. Name the project once, never as a bare
    name ("I built a crew of 13 AI agents that makes games", not "Nightcrew runs 13 agents on Groq").
@@ -91,7 +97,7 @@ Rules, from a creator who grew to a million followers:
    and PROOF they could see on screen. All four come from FACTS; no fact, drop that part.
 Reply JSON: {{"shape": "<shape key>", "hook": "<first sentence>", "question": "<the question the hook
 makes the viewer ask, max 8 words, ends with ?>", "promise": "<the PROMISE sentence, copied word for word>", "answer": "<the ANSWER sentence, copied word for word
-from the script>", "twist": "<what's new vs the original>", "script": "<full script, hook first>",
+from the script>", "worst": "<the WORST MOMENT sentence, copied word for word>", "twist": "<what's new vs the original>", "script": "<full script, hook first>",
 "slug": "<3-5 word kebab-case title>"}}"""
 
 DASH = re.compile("[‒–—―]| - ")
@@ -182,6 +188,45 @@ def repeat_problems(d: dict) -> list[str]:
     return []
 
 
+WHAT_IF = re.compile(r"^(?:now |so |and |but )?(?:just )?(?:picture|imagine|think of)\b", re.I)
+
+
+def worst_problems(d: dict) -> list[str]:
+    """Stakes: right before the answer, one person is about to lose something. Told as a what-if, so it can't be a made-up event."""
+    norm = lambda s: re.sub(r"[^a-z0-9$ ]", "", s.lower()).strip()  # noqa: E731
+    worst = str(d.get("worst", "")).strip()
+    lines = [norm(s) for s in re.split(r"(?<=[.!?])\s+", str(d.get("script", "")).strip())]
+    if not worst or norm(worst) not in lines:
+        return ["no worst moment: one full sentence right before the answer, copied word for word"]
+    probs = []
+    if norm(str(d.get("answer", ""))) in lines and lines.index(norm(worst)) != lines.index(norm(str(d["answer"]))) - 1:
+        probs.append("the worst moment must be the sentence right before the answer")
+    if not WHAT_IF.match(worst) or re.search(r"\b(?:I|my|we|our)\b", worst) or _nums(worst).keys() - {"1"}:
+        probs.append("the worst moment must start with Picture, Imagine or Think of, about someone else, with no number")
+    if not 5 <= len(worst.split()) <= 20:
+        probs.append("the worst moment must be 6-18 words")
+    return probs
+
+
+def label(d: dict) -> dict:
+    """The answer is the line before the CTA and the worst moment the line before that. Read them off the script when the
+    model's own copy doesn't match: four good drafts in a row died on a miscopied label (2026-12-27)."""
+    lines = [s.strip() for s in re.split(r"(?<=[.!?])\s+", str(d.get("script", "")).strip()) if s.strip()]
+    cta = next((i for i in range(len(lines) - 1, 0, -1) if re.search(r"\bcomment\b", lines[i], re.I)), 0)
+    if cta >= 4:
+        if str(d.get("answer", "")).strip() not in lines:
+            d["answer"] = lines[cta - 1]
+        if str(d.get("worst", "")).strip() not in lines and WHAT_IF.match(lines[cta - 2]):
+            d["worst"] = lines[cta - 2]
+    return d
+
+
+def in_facts(quote: str, facts: str) -> bool:
+    """The judge flagged "I built Nightcrew, a studio of 13 AI agents on Groq" although FACTS says exactly that."""
+    want, have = _stems(quote) - {"built", "never"}, _stems(facts)
+    return bool(want) and len(want & have) / len(want) >= (0.8 if len(want) >= 3 else 1) and not (_nums(quote).keys() - _nums(facts).keys())
+
+
 def answer_problems(answer: str, script: str, promise: str = "") -> list[str]:
     """The promise comes early, the answer is one whole spoken sentence and the last one before the CTA."""
     norm = lambda s: re.sub(r"[^a-z0-9$ ]", "", s.lower()).strip()  # noqa: E731
@@ -241,13 +286,16 @@ def review(d: dict, facts: str) -> list[str]:
     script = str(d.get("script", ""))
     if d.get("promise"):                         # "I'll tell you at the end" is no claim, but it kept being flagged
         script = script.replace(str(d["promise"]), "")
+    if not worst_problems(d):                    # a what-if is no claim either
+        script = script.replace(str(d["worst"]).strip(), "")
     script = claims(script)
     if not script:
         return []
     got = ask([{"role": "user", "content": (
                            f"FACTS:\n{facts or '(none)'}\n\nSCRIPT:\n{script}\n\nList every statement in SCRIPT about "
                            "what the speaker built, did, used, earned, or who their clients are, that FACTS does not "
-                           "state or directly imply. Opinions, questions and the CTA are fine.\n\n"
+                           "state or directly imply: a test, an event, a client, a result, a number, a tool. Saying a fact from FACTS "
+                           "in other words is NOT invented, and neither are opinions, questions and the CTA.\n\n"
                            f"Then judge the payoff. A viewer hears this hook: \"{d.get('hook', '')}\" and wonders: "
                            f"\"{d.get('question', '')}\" Later they hear: \"{d.get('answer', '')}\" Is their question "
                            "answered directly and concretely by that line alone (a name, a number, yes/no, a clear "
@@ -255,11 +303,15 @@ def review(d: dict, facts: str) -> list[str]:
                            "Then read SCRIPT as a stranger who knows nothing about the speaker. easy = true only if every "
                            "sentence follows from the one before and no name or term is left unexplained.\n"
                            'Reply JSON: {"invented": ["short quote", ...], "answered": true|false, '
-                           '"why": "<if false, what is missing, max 15 words>", "easy": true|false, "lost_at": "<the sentence that loses them>"}')}], 1000)
-    made = [str(x)[:80] for x in got.get("invented") or [] if str(x).strip()][:5]
+                           '"why": "<if false, what is missing, max 15 words>", "easy": true|false, "lost_at": "<the sentence that loses them>", '
+                           '"loser": "<who stands to lose something in SCRIPT or in this line: ' + str(d.get("worst", "")).replace('"', "'") + '>", '
+                           '"loses": "<what they lose, max 8 words, or empty if nothing a stranger would care about>"}')}], 1000)
+    made = [str(x)[:80] for x in got.get("invented") or [] if str(x).strip() and not in_facts(str(x), facts)][:5]
     probs = ["invented, not in FACTS (remove or rephrase as opinion): " + "; ".join(made)] if made else []
     if got.get("answered") is False:
         probs.append(f"the answer line doesn't answer the hook's question: {str(got.get('why', ''))[:120]}")
+    if "loses" in got and not str(got["loses"] or "").strip():
+        probs.append("nobody loses anything a stranger would care about: name one person and what this costs them")
     if got.get("easy") is False:
         probs.append(f"a stranger gets lost at: {str(got.get('lost_at', ''))[:120]!r}; explain it in plain words or connect it")
     return probs
@@ -293,14 +345,14 @@ def write(topic: str, ref: str = "", facts: str = "", tries: int = 6, stitched: 
     spare: tuple[int, dict] | None = None
     for _ in range(tries):
         last = ask(msgs, 2000)
-        for k in ("hook", "script", "promise", "answer"):   # typography is mechanical: fix it here, don't spend a retry on it
+        for k in ("hook", "script", "promise", "answer", "worst"):   # typography is mechanical: fix it here, don't spend a retry on it
             if isinstance(last.get(k), str):   # Orpheus refuses non-ASCII like U+2011 ("zero‑cost" killed run 47323217442)
                 last[k] = re.sub(r"\s*,\s*,", ",", DASH.sub(", ", last[k].translate(TYPO)))
-        probs = check(last, facts)
+        probs = check(label(last), facts)
         if (why := stale(str(last.get("hook", "")), previous)):
             probs.append("hook not fresh: " + why)
         if not probs:
-            probs = review(last, facts) + repeat_problems(last)
+            probs = review(last, facts) + repeat_problems(last) + worst_problems(last)
             if not probs:
                 return last
             if not any(x.startswith("invented") for x in probs) and (spare is None or len(probs) < spare[0]):

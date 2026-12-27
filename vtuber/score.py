@@ -1,6 +1,7 @@
 """Background music that changes with what is being said: one recognisable track per section, crossfaded.
 
-sections: price (the normal, expensive way) -> think (the technical lines) -> win (the answer and the CTA).
+sections: price (the normal, expensive way) -> think (the technical lines) -> tense (the worst moment) -> silence ->
+win (the answer and the CTA). Tense and silence happen only where the voice itself stops before the answer.
 Tracks live in assets/music/themes/ (gitignored, they are big). `think.*` is Shaurya's own copy of L's theme: drop it
 in and every technical section uses it. Until then `investigations` stands in. The others are Kevin MacLeod
 (incompetech.com, CC BY 4.0): credit() is the line that has to go in the caption.
@@ -14,14 +15,15 @@ from pathlib import Path
 
 THEMES = Path(__file__).resolve().parent.parent / "assets" / "music" / "themes"
 SECTIONS = {"price": ("price", "sneaky"), "think": ("think", "investigations"), "win": ("win", "monkeys"),
-            "hook": ("hook", "scheming")}       # own copy first, then the free track
-TITLES = {"sneaky": "Sneaky Snitch", "investigations": "Investigations", "monkeys": "Monkeys Spinning Monkeys",
+            "hook": ("hook", "scheming"), "tense": ("tense", "dread")}       # own copy first, then the free track
+TITLES = {"dread": "Gathering Darkness", "sneaky": "Sneaky Snitch", "investigations": "Investigations", "monkeys": "Monkeys Spinning Monkeys",
           "scheming": "Scheming Weasel (faster version)", "duck": "Fluffing a Duck", "elevator": "Local Forecast - Elevator"}
 THINK = re.compile(r"\b(groq|whisper|silero|orpheus|pipecat|python|model|llm|api|latency|tokens?|vad|open.?source|"
                    r"pipeline|neural|algorithm|decides?|server|code|speech)\b", re.I)
 WIN = re.compile(r"\b(zero dollars|free|nothing|comment|follow|link in bio|i'?ll send)\b", re.I)
 PRICE = re.compile(r"\b(costs?|price|pay|charges?|bills?|dollars?|cents|expensive|per minute|every (single )?minute)\b", re.I)
 XFADE = 0.35
+HELD = 0.3       # a pause this long before the answer is meant
 BASE = "https://incompetech.com/music/royalty-free/mp3-royaltyfree/"
 
 
@@ -67,9 +69,13 @@ def sections(beats: list[dict]) -> list[tuple[str, float]]:
             kind = now
         if not out or out[-1][0] != kind:
             out.append((kind, b["start"] if out else 0.0))
+    cta = next((i for i in range(len(beats) - 1, 1, -1) if re.search(r"\bcomment\b", beats[i].get("text", ""), re.I)), 0)
+    if cta >= 2 and beats[cta - 1]["start"] - beats[cta - 2]["end"] >= HELD:
+        worst, answer = beats[cta - 2], beats[cta - 1]
+        out = [x for x in out if x[1] < worst["start"]] + [("tense", worst["start"]), ("silence", worst["end"]), ("win", answer["start"])]
     # a section under 2 s is a blip, not a mood
     ends = [s for _, s in out[1:]] + [total]
-    keep = [x for x, e in zip(out, ends) if e - x[1] >= 2.0 or x[0] == "win"] or out[:1]
+    keep = [x for x, e in zip(out, ends) if e - x[1] >= 2.0 or x[0] in ("win", "tense", "silence")] or out[:1]
     keep[0] = (keep[0][0], 0.0)
     return [x for i, x in enumerate(keep) if i == 0 or keep[i - 1][0] != x[0]]
 
@@ -77,21 +83,27 @@ def sections(beats: list[dict]) -> list[tuple[str, float]]:
 def bed(beats: list[dict], dest_dir: Path, root: Path = THEMES) -> Path | None:
     """The mixed music for the reel, or None when a track is missing (the caller uses a single bed)."""
     secs = sections(beats)
-    files = [track(k, root) for k, _ in secs]
+    files = [track(k, root) for k, _ in secs if k != "silence"]
     if not files or not all(files):
         return None
+    ends = {s: e for (_, s), e in zip(secs, [s for _, s in secs[1:]] + [beats[-1]["end"] + 1.6])}
+    hushed = {s for k, s in secs if k == "silence"}      # music that runs into silence stops dead, no crossfade
+    secs = [x for x in secs if x[0] != "silence"]
     total = beats[-1]["end"] + 1.6
-    key = hashlib.sha1(repr([(k, s, f.name, f.stat().st_size) for (k, s), f in zip(secs, files)] + [total]).encode()).hexdigest()[:12]
+    key = hashlib.sha1(repr([(k, s, f.name, f.stat().st_size) for (k, s), f in zip(secs, files)] + [total, sorted(hushed)]).encode()).hexdigest()[:12]
     out = dest_dir / f".score_{key}.wav"
     if out.exists():
         return out
-    ends, graph, cmd = [s for _, s in secs[1:]] + [total], [], ["ffmpeg", "-v", "error", "-y"]
-    for i, (f, (_, s), e) in enumerate(zip(files, secs, ends)):
+    graph, cmd = [], ["ffmpeg", "-v", "error", "-y"]
+    for i, (f, (_, s)) in enumerate(zip(files, secs)):
         cmd += ["-i", str(f)]
-        d = e - s + (XFADE if i < len(secs) - 1 else 0)
+        e = ends[s]
+        over = XFADE if i < len(secs) - 1 and e not in hushed else 0
+        fade = 0.08 if e in hushed else XFADE
+        d = e - s + over
         graph.append(f"[{i}:a]silenceremove=start_periods=1:start_threshold=-45dB,aformat=sample_rates=48000:"
                      f"channel_layouts=stereo,atrim=0:{d:.3f},asetpts=PTS-STARTPTS,loudnorm=I=-17:TP=-2:LRA=9,"
-                     f"aresample=48000,afade=t=in:d={XFADE if i else 0.05},afade=t=out:st={max(0.0, d - XFADE):.3f}:d={XFADE},"
+                     f"aresample=48000,afade=t=in:d={XFADE if i else 0.05},afade=t=out:st={max(0.0, d - fade):.3f}:d={fade},"
                      f"adelay={int(s * 1000)}:all=1[m{i}]")
     graph.append("".join(f"[m{i}]" for i in range(len(files))) + f"amix=inputs={len(files)}:duration=longest:normalize=0[o]")
     r = subprocess.run([*cmd, "-filter_complex", ";".join(graph), "-map", "[o]", str(out)], capture_output=True, text=True)
@@ -105,7 +117,7 @@ def bed(beats: list[dict], dest_dir: Path, root: Path = THEMES) -> Path | None:
 def credit(beats: list[dict], root: Path = THEMES) -> str:
     names = []
     for k, _ in sections(beats):
-        f = track(k, root)
+        f = track(k, root) if k != "silence" else None
         if f and f.stem in TITLES and TITLES[f.stem] not in names:
             names.append(TITLES[f.stem])
     return f'Music: {", ".join(names)} by Kevin MacLeod (incompetech.com), CC BY 4.0' if names else ""

@@ -46,18 +46,29 @@ def _orpheus():
     return orpheus
 
 
+HOLD_S = 0.8    # silence before the answer, at normal pace: about half a second once the reel is sped up
+
+
+def reveal(sentences: list[str]) -> int:
+    """Index of the answer: the last sentence before the "comment X" line. -1 when there is no such line."""
+    cta = next((i for i in range(len(sentences) - 1, 0, -1) if re.search(r"\bcomment\b", sentences[i], re.I)), 0)
+    return cta - 1 if cta >= 3 else -1
+
+
 def synth_script(text: str, voice: str, wav_path: Path) -> list[tuple[str, float, float]]:
     """Sentence by sentence (short requests are what Orpheus does best), joined
     with a breath of silence. Returns word timings for captions."""
     orp = _orpheus()
     sentences = [s.strip() for s in re.split(r"(?<=[.?!])\s+", text.strip()) if s.strip()]
     gap = b"\x00\x00" * int(orp.SR * 0.04)  # tight: long gaps made it sound read-out-loud
-    pcm, spans = b"", []
+    pcm, spans, answer = b"", [], reveal(sentences)
     for i, s in enumerate(sentences, 1):
         if not orp.speakable(s):
             raise ValueError(f"Orpheus is English-only; rewrite: {s[:60]}")
+        if i - 1 == answer:      # the worst moment has been said: nothing, then the answer
+            pcm += b"\x00\x00" * int(orp.SR * HOLD_S)
         at = len(pcm)
-        pcm += _verified(orp, s, voice) + gap
+        pcm += _verified(orp, s, voice, mood="serious" if i - 1 == answer - 1 else "") + gap
         spans.append((at / 2 / orp.SR, len(pcm) / 2 / orp.SR))
         print(f"  voice {i}/{len(sentences)}", flush=True)
     with wave.open(str(wav_path), "wb") as w:
@@ -100,14 +111,14 @@ def _spoken(sentence: str) -> str:
     return re.sub(r"[A-Za-z]+", lambda m: SAY.get(m.group(0).lower(), m.group(0)), sentence)
 
 
-def _verified(orp, sentence: str, voice: str, tries: int = 3) -> bytes:
+def _verified(orp, sentence: str, voice: str, tries: int = 3, mood: str = "") -> bytes:
     """Orpheus sometimes garbles a line (skipped words, mumble, wrong word). Whisper the
     take back and re-roll until 90% of the words are heard, EVERY word of 5+ letters is
     heard (an 80% bar let "comment" come out as "call") and the pace is human; keep the
     best take if none pass. Fillers (um, uh) are short, so Whisper dropping them is fine."""
     # Brand names are skipped in the check: Whisper spells them its own way however well they're said.
     want = [_norm(w) for w in sentence.split() if _norm(w) and _norm(w) not in SAY]
-    sentence = _spoken(sentence)
+    sentence = (f"[{mood}] " if mood else "") + _spoken(sentence)
     key = [w for w in want if len(w) >= 5]
     best, best_score = b"", -1.0
     for attempt in range(tries):
