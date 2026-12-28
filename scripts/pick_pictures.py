@@ -31,6 +31,7 @@ PICKS = {
     "31": "let_go | same_words felt_stitch mood_wave*4 riso_shout*3 last_light",
     "32": "robot_team | sand_clock*4 empty_seats self_pen felt_stitch let_go",
     "33": "fox_mask | night_desk mood_wave stamp_reject ink_ear*3 last_light",
+    "34": "ink_ear | night_desk riso_shout cash_tower fox_mask*2 tape_charm rain_call",
 }
 
 
