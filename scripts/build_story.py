@@ -39,7 +39,7 @@ def parts(story):
     out = {re.match(r"\w+", p)[0]: p for p in pieces[1:]}
     for n, row in re.findall(r"^  (\w+): (\{.*\}),$", links, re.M):
         out[n] = out.get(n, "") + row
-    out[""] = pieces[0] + (ROOT / "scenes/stories/kit.js").read_text("utf-8") + PAGE.read_text("utf-8")
+    out[""] = pieces[0] + (ROOT / "scenes/stories/kit.js").read_text("utf-8") + (ROOT / "scenes/stories/lib/cast.js").read_text("utf-8") + PAGE.read_text("utf-8")
     return out
 
 
@@ -56,9 +56,9 @@ def plan(story, take, look=""):
     return rows
 
 
-def build(story, name, out, seconds, query=""):
+def build(story, name, out, seconds, query="", look=""):
     t, dest, part = time.time(), out / f"{name}.mp4", out / f"{name}.{os.getpid()}.part.mp4"   # own name: a killed run can leave a renderer writing
-    r = subprocess.run(["node", "core/render/render-video.mjs", f"{PAGE.as_posix()}?{query or f'story={story}&scene={name}&dur={seconds}'}",
+    r = subprocess.run(["node", "core/render/render-video.mjs", f"{PAGE.as_posix()}?{query or f'story={story}&scene={name}&dur={seconds}' + (f'&look={look}' if look else '')}",
                         "--aspect", "16:9", "--duration", str(seconds), "--out", str(part)],
                        cwd=ENGINE, capture_output=True, text=True, errors="replace")
     if r.returncode or not part.is_file():
@@ -131,7 +131,7 @@ if __name__ == "__main__":
     out.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(a.workers) as pool:
         got = []
-        for m in pool.map(lambda n: build(a.story, n, out, lengths.get(n, 1 if n == "thumb" else 6)), todo):
+        for m in pool.map(lambda n: build(a.story, n, out, lengths.get(n, 1 if n == "thumb" else 6), look=a.look), todo):
             print(m, flush=True)
             got.append(m)
     sys.exit(any(m.startswith("FAILED") for m in got))

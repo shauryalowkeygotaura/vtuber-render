@@ -155,7 +155,7 @@ def test_every_handwritten_sentence_has_a_picture_that_exists():
     import build_looks
     import pick_pictures
     got = pick_pictures.pictures()
-    assert got == scenes.chosen(), "run python scripts/pick_pictures.py"
+    assert got.items() <= scenes.chosen().items(), "run python scripts/pick_pictures.py"      # used topics leave theirs behind
     assert set(got.values()) <= set(build_looks.names()) | {"comment"} | take.VIDEOS
     for f in (hw.ROOT / "scripts/topics").glob("*.txt"):
         lines = hw._sentences(f.read_text("utf-8").partition("SCRIPT:")[2])
