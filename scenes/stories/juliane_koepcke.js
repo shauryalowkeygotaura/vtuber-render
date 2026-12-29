@@ -34,8 +34,8 @@ function visage(x, y, s, o = {}, rot = 0) {
   const { who = JU, look = 0, up = 0, eyes = 1, swell = 0, red = 0, fear = .4, mouth = 0, sad = 0, dirt = 0, wet = 0, dark = .25, side = -1, bun = 0, glasses = 0, blink = 0, smile = 0, thin = 0, coat = null } = o;
   at(x, y, s, () => {
     if (!bun) B("M-250-20Q-280-330 0-336Q280-330 250-20Q290 240 220 420Q120 470 0 440Q-120 470-220 420Q-290 240-250-20Z", who.hair2);
-    B("M-92 300Q0 350 92 300Q300 340 420 800H-420Q-300 340-92 300Z", coat || who.skin); if (!coat) B("M-250 470Q-150 540 0 560Q150 540 250 470L300 820H-300Z", who.dress);
-    if (!coat && who.dot) plain(() => { for (let i = -4; i < 5; i++) for (let j = 0; j < 3; j++) D(i * 58 + (j % 2) * 29, 600 + j * 58, 13, who.dot); });
+    B("M-92 300Q0 350 92 300Q300 340 420 800H-420Q-300 340-92 300Z", coat || who.skin); const top = "M-232 425Q-170 356-104 346Q-70 440 0 446Q70 440 104 346Q170 356 232 425Q262 600 330 830H-330Q-262 600-232 425Z"; if (!coat) B(top, who.dress);
+    if (!coat && who.dot) { c.save(); c.clip(new Path2D(top)); plain(() => { for (let i = -6; i < 7; i++) for (let j = 0; j < 8; j++) D(i * 58 + (j % 2) * 29, 390 + j * 58, 13, who.dot); }); c.restore(); }
     P([[-76, 170], [76, 170], [92, 330], [0, 372], [-92, 330]], "#d59f7c");
     B(`M-196-40Q-206-262 0-268Q206-262 196-40Q200 ${110 - thin * 14} ${112 - thin * 18} 210Q56 272 0 274Q-56 272-${112 - thin * 18} 210Q-200 ${110 - thin * 14}-196-40Z`, who.skin);
     plain(() => {
