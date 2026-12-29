@@ -85,7 +85,7 @@ def test_captions_cannot_break_the_page(tmp_path):
 
 
 def test_only_real_unused_renders_are_offered(tmp_path, monkeypatch):
-    rows = [{"id": i, "name": n, "workflow_run": {"id": 1}, "created_at": "2026-12-28T00:00:00Z", "expired": False}
+    rows = [{"id": i, "name": n, "size_in_bytes": 1, "workflow_run": {"id": 1}, "created_at": "2026-12-28T00:00:00Z", "expired": False}
             for i, n in ((1, "test-nobody-picked-up-58"), (2, "mona_tense-noir"), (3, "2026-12-28-reel-60"))]
     monkeypatch.setattr(batch, "_gh", lambda *a, **k: json.dumps({"artifacts": rows}))
     assert [a["name"] for a in batch.artifacts("reel")] == ["2026-12-28-reel-60"]

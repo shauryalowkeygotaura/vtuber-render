@@ -15,12 +15,18 @@ from __future__ import annotations
 
 import datetime as dt
 import html
+import http.client
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.error
+import urllib.request
+import zipfile
+import zlib
 from pathlib import Path
 
 if __package__:
@@ -30,6 +36,7 @@ else:
 
 REPO = Path(__file__).resolve().parents[1]
 BOX = REPO.parents[1] / "Deliverables"
+PARTS = Path(tempfile.gettempdir()) / "vrender-downloads"      # half-finished downloads; not in OneDrive
 OWNER = "shauryalowkeygotaura"
 SINCE = "2026-12-27"            # older renders are the rejected look, or have the lost-narration bug
 ACC = "revengine.notes"
@@ -60,13 +67,60 @@ def _gh(*args: str, timeout: int = 60) -> str:
 def artifacts(kind: str) -> list[dict]:
     """Finished renders on GitHub, oldest first."""
     raw = json.loads(_gh("api", f"repos/{OWNER}/{SOURCES[kind]}/actions/artifacts?per_page=100"))["artifacts"]
-    return sorted(({"id": f"{SOURCES[kind]}#{a['id']}", "name": a["name"], "run": str(a["workflow_run"]["id"]), "at": a["created_at"]}
+    return sorted(({"id": f"{SOURCES[kind]}#{a['id']}", "name": a["name"], "run": str(a["workflow_run"]["id"]), "at": a["created_at"], "size": a["size_in_bytes"]}
                    for a in raw if not a["expired"] and a["created_at"] >= SINCE
                    and not a["name"].startswith(("test-", "mona_"))), key=lambda a: a["at"])
 
 
-def download(kind: str, art: dict, to: Path) -> None:
-    _gh("run", "download", art["run"], "-R", f"{OWNER}/{SOURCES[kind]}", "-n", art["name"], "-D", str(to), timeout=900)
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+def _signed(kind: str, art: dict) -> str:
+    """GitHub answers with a short-lived link to the zip. The token goes to GitHub only, never to that link."""
+    req = urllib.request.Request(f"https://api.github.com/repos/{OWNER}/{SOURCES[kind]}/actions/artifacts/{art['id'].split('#')[1]}/zip",
+                                 headers={"Authorization": f"Bearer {_gh('auth', 'token').strip()}"})
+    try:
+        urllib.request.build_opener(_NoRedirect).open(req, timeout=30).close()
+    except urllib.error.HTTPError as e:
+        link = e.headers.get("Location") or ""
+        if e.code == 302 and link.startswith("https://"):
+            return link
+        raise Problem("wait", f"GitHub gave no download link ({e.code})") from None
+    raise Problem("wait", "GitHub gave no download link")
+
+
+def download(kind: str, art: dict, to: Path, link=_signed, parts: Path = PARTS, tries: int = 40, pause: float = 5,
+             limit: float = 1800) -> None:
+    """A long video is 1.5 GB and the connection drops: carry on from where it stopped, also in the next run."""
+    parts.mkdir(parents=True, exist_ok=True)
+    for old in parts.glob("*.zip"):
+        if time.time() - old.stat().st_mtime > 3 * 86400:
+            old.unlink(missing_ok=True)
+    part, size, end, why = parts / f"{art['id'].replace('#', '-')}.zip", art["size"], time.monotonic() + limit, ""
+    for _ in range(tries):
+        have = part.stat().st_size if part.exists() else 0
+        if have >= size or time.monotonic() > end:
+            break
+        try:
+            req = urllib.request.Request(link(kind, art), headers={"Range": f"bytes={have}-"})
+            with urllib.request.urlopen(req, timeout=60) as got, part.open("ab" if have and got.status == 206 else "wb") as f:
+                while time.monotonic() < end and (chunk := got.read(1 << 20)):
+                    f.write(chunk)
+        except (OSError, http.client.HTTPException) as e:      # URLError and timeouts are OSErrors
+            why = f" ({type(e).__name__})"
+            time.sleep(pause)
+    have = part.stat().st_size if part.exists() else 0
+    if have < size:
+        raise Problem("wait", f"download stopped at {have * 100 // size}%{why}; the next run carries on from there")
+    try:
+        with zipfile.ZipFile(part) as z:
+            z.extractall(to)                                   # checks every file's checksum
+    except (zipfile.BadZipFile, zlib.error):
+        part.unlink(missing_ok=True)
+        raise Problem("wait", "the download was damaged; the next run starts it again") from None
+    part.unlink(missing_ok=True)
 
 
 # ── one finished item -> {slot: [(file name, source, caption)]} ─────────────────────────────────────────────────────
