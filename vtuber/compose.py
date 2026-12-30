@@ -100,6 +100,15 @@ def _caption(frame: np.ndarray, text: str, pop: float) -> np.ndarray:
     return frame
 
 
+def _soften(canvas: np.ndarray, k: float) -> None:
+    """Blur and darken in place, k 0 (untouched) to 1."""
+    if k <= 0:
+        return
+    small = cv2.GaussianBlur(cv2.resize(canvas, (W // 8, H // 8), interpolation=cv2.INTER_AREA), (0, 0), 3.0)
+    canvas *= 1 - k
+    canvas += cv2.resize(small, (W, H), interpolation=cv2.INTER_LINEAR) * (0.72 * k)
+
+
 RIM = (236, 246, 255)   # BGR, cool white
 
 
@@ -185,6 +194,8 @@ def _frames(edit: dict, beats: list[dict], clips: list, i0: int, i1: int, out: P
         rng = np.random.default_rng(seed * 1000 + bi)
 
         canvas[...] = readers[bi].frame()
+        if b.get("soft"):    # our first line over the still-moving hook clip: the clip blurs, so its own captions don't fight ours
+            _soften(canvas, min(1.0, (t - b["soft"][0]) / 0.3, max(0.0, b["soft"][1] - t) / 0.3))
         scale, sx_, fy = moves.SPOTS[b["spot"]]
         glide = moves.smooth(u / GLIDE) if one_take and bi else 1.0
         if glide < 1:   # one take: he hops across to the next spot, never jumps there
@@ -378,6 +389,8 @@ def _take(edit: dict, beats: list[dict], workers: int) -> list:
             beats[k]["spot"] = "under_left" if side == 0 else "under_right"
             beats[k]["camera"], beats[k]["hand"] = "none", "none"
             beats[k]["enter"] = "peek_from_bottom" if k == 0 else "none"
+            if fixed[gi] == "clip":
+                beats[k]["soft"] = spans[gi]
     return [(path, b["start"]) for b in beats]
 
 

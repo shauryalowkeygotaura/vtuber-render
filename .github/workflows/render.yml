@@ -308,6 +308,15 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      # A refused reel is kept for a look; scripts/batch.py skips every name that starts with test-
+      - uses: actions/upload-artifact@v4
+        if: failure() && env.SKIP != 'true'
+        with:
+          name: test-refused-${{ github.run_number }}
+          path: output/${{ env.IN_NAME }}.mp4
+          if-no-files-found: ignore
+          retention-days: 7
+
       # Review queue: job summary + an issue assigned to the owner (GitHub notifies).
       # Nothing is posted anywhere; the reel waits in the artifact until a human posts it.
       - name: Summary + review issue
