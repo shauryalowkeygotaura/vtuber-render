@@ -362,6 +362,7 @@ jobs:
           rm -f "${HUNTED%.txt}.stitch"
           if [ -n "${TOPIC_FILE:-}" ]; then git rm -q "$TOPIC_FILE"; fi
           git add scripts/done scripts/stitch-used.jsonl
+          if [ -f scripts/clips.json ]; then git add scripts/clips.json; fi      # the lines still waiting for a written turn
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -q -m "hunt: $(basename "$HUNTED" .txt) (run ${{ github.run_number }})"
           git pull -q --rebase && git push -q

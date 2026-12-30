@@ -466,6 +466,8 @@ def main() -> int:
     if found and found.get("speaker"):   # the writer should know who the viewer just heard
         ref = f"{found['speaker']}: {ref}"
     d = write(a.topic, ref, a.facts, stitched=stitched, previous=hookhunt.used_hooks())
+    if (turn := (found or {}).get("turn")) and "SCRIPT:" in a.facts:      # a handwritten reel is spoken word for word:
+        d |= {"script": f"{turn} {d['script']}", "hook": f"{turn} {d['hook']}"}     # this one line ties the clip to it
     if stitched and d.get("shape") != "stitch":
         d["shape"] = "stitch"
     print(f"shape: {d['shape']}\nhook: {d['hook']}\nviewer asks: {d['question']}\npromise: {d.get('promise')}\nanswer: {d['answer']}\ntwist: {d['twist']}\n\n{d['script']}")
