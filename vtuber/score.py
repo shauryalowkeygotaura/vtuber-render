@@ -19,7 +19,8 @@ SECTIONS = {"price": ("price", "sneaky"), "think": ("think", "investigations"), 
 TITLES = {"dread": "Gathering Darkness", "sneaky": "Sneaky Snitch", "investigations": "Investigations", "monkeys": "Monkeys Spinning Monkeys",
           "scheming": "Scheming Weasel (faster version)", "duck": "Fluffing a Duck", "elevator": "Local Forecast - Elevator"}
 THINK = re.compile(r"\b(groq|whisper|silero|orpheus|pipecat|python|model|llm|api|latency|tokens?|vad|open.?source|"
-                   r"pipeline|neural|algorithm|decides?|server|code|speech)\b", re.I)
+                   r"pipeline|neural|algorithm|decides?|server|code|speech|so (i|mine)|(it|and) learns|(it|mine) (tracks|measures|studies|knows|listens)|"
+                   r"researchers|students built)\b", re.I)      # plain scripts have no jargon: the clever part starts at "So I built"
 WIN = re.compile(r"\b(zero dollars|free|nothing|comment|follow|link in bio|i'?ll send)\b", re.I)
 PRICE = re.compile(r"\b(costs?|price|pay|charges?|bills?|dollars?|cents|expensive|per minute|every (single )?minute)\b", re.I)
 XFADE = 0.35
