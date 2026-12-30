@@ -9,6 +9,10 @@ is saved. Two halves, both on GitHub:
   --pick    (daily, in the render job) weigh every saved line against every waiting topic, take the best pair.
             Needs no Tapline, so it goes on working after the credits are gone.
 
+Trend jacking (2026-12-30): a clip is worth taking when people already passed it on, not when it is about AI. So next to
+the talkers there is a second lane, "spark": everyday moments ranked by shares per view and by how many videos reuse
+their sound. The clip sets up an expectation, one written line (the turn) breaks it, and the reel answers.
+
 The shelf: hooks/index.json (one line per clip), hooks/<id>.mp4, hooks/state.json (how far each sweep got).
 
     python -m vtuber.hookbank --stock hooks --credits 2900 --clips 40
@@ -37,6 +41,8 @@ from vtuber import hookhunt, stitch
 
 ROOT = Path(__file__).resolve().parents[1]
 TOPICS = ROOT / "scripts" / "topics"
+TURNS = ROOT / "scripts" / "turns.json"      # [{clip, topic, turn}] written by Claude: always before the machine's own
+LINES = ROOT / "scripts" / "clips.json"      # what the saved clips say, so the nightly job can write turns for them
 API = "https://api.tapline.sh"
 TAGS = tuple("""artificialintelligence ai chatgpt openai samaltman elonmusk jensenhuang geoffreyhinton aijobs futureofwork
 aivoice deepfake callcenter customerservice aiagents technews robots podcast agi machinelearning tech technology innovation
@@ -47,8 +53,17 @@ bilingual accent communication negotiation sales smallbusiness psychology listen
 CHANNELS = tuple("""steven theeconomist businessinsider cnbc bloomberg wsj bbcnews 60minutes ted wired cnn nbcnews abcnews
 cbsnews forbes fortune fastcompany nytimes washingtonpost guardian dwnews skynews time garyvee 
 lexfridman joerogan hubermanlab neildegrassetyson billnye mkbhd""".split())
+# Moments anybody knows from their own life: what gets sent to a friend.
+# Where people talk to a camera themselves: "relatable" and "funny" were reposted TV scenes (trial 2026-12-30).
+SPARK = tuple("""streetinterview interview publicinterview askingstrangers comedyskit skit skits standupcomedy crowdwork
+marriedlife husbandwife couplecomedy datingstories momlife dadsoftiktok grandma indianparents retailproblems serverlife
+customerserviceproblems callcenterlife corporatelife corporatehumor officehumor coworkers rant storytime
+originalsound""".split())
+SENT = 0.02                   # shares per view that make an everyday clip worth hearing: 2 in 100 viewers sent it on
+REUSED = 1000                 # videos on one sound: a trend. Then its original is taken, not a copy
 MIN_VIEWS = 150_000
 MIN_SCORE, MIN_LOOK = 8, 6
+LANDS = 8                     # below this the turn is dropped and the clip must fit the topic by itself
 PER_CREATOR = 8              # of one creator on the shelf: variety
 LISTEN = 90.0                 # seconds of each video transcribed
 MAX_BYTES = 80 << 20
@@ -129,7 +144,65 @@ def to_clip(v: dict) -> dict | None:
     if ((v.get("media") or {}).get("original_language") or v.get("description_language") or "en") not in ("en", "un"):
         return None
     return {"by": who, "text": text[:200], "views": views, "secs": round(secs),
-            "url": f"https://www.tiktok.com/@{who}/video/{v['aweme_id']}", "src": video_url(v), "cc": captions_url(v)}
+            "url": f"https://www.tiktok.com/@{who}/video/{v['aweme_id']}", "src": video_url(v), "cc": captions_url(v),
+            "sent": sent(v), "made": int(v.get("create_time") or 0), "sound": sound(v)}
+
+
+def sent(v: dict) -> float:
+    """Shares and reposts per view."""
+    s = v.get("statistics") or {}
+    return round((int(s.get("share_count") or 0) + int(s.get("repost_count") or 0)) / max(1, int(s.get("play_count") or 0)), 4)
+
+
+def sound(v: dict) -> dict:
+    """{id, of, src}: the spoken sound under it, who made it and in which video. {} for released songs."""
+    m = v.get("added_sound") or v.get("music") or {}
+    of, src = str((m.get("owner") or {}).get("unique_id") or ""), str(m.get("extracted_from_aweme_id") or "")
+    if m.get("external_songs") or not (VID.match(str(m.get("id"))) and VID.match(src) and HANDLE.match(of)):
+        return {}
+    return {"id": str(m["id"]), "of": of, "src": src}
+
+
+def spark(c: dict) -> bool:
+    return c.get("sent", 0) >= SENT and c["secs"] <= 90
+
+
+def heat(c: dict) -> float:
+    """How proven it is: passed on, reused, seen, and still young."""
+    old = (time.time() - c["made"]) / 86400 if c.get("made") else 999
+    return (math.log10(max(1, c["views"])) + min(5, c.get("sent", 0) * 60) + math.log10(max(1, c.get("reused", 0)))
+            + (1.5 if old < 30 else 0.5 if old < 120 else 0))
+
+
+def prove(pending: dict, seen: dict, n: int, log=print) -> None:
+    """Ask how many videos reuse the sound of the n hottest everyday clips. A copy of a trend is swapped for its original."""
+    ids = sorted((k for k, c in pending.items() if c.get("lane") == "spark" and "reused" not in c), key=lambda k: -heat(pending[k]))[:n]
+
+    def one(k: str) -> tuple[str, str, dict | None]:
+        c, s = pending[k], pending[k].get("sound") or {}
+        c["reused"] = 0
+        if not s:
+            return k, k, c
+        try:
+            found = re.search(r'"video_count": (\d+)', json.dumps(call("/v1/tiktok/song", clipId=s["id"])))
+            c["reused"] = int(found[1]) if found else 0
+            if c["reused"] < REUSED or s["src"] == k:
+                return k, k, c
+            d = call("/v1/tiktok/video", url=f"https://www.tiktok.com/@{s['of']}/video/{s['src']}")
+            first = to_clip(d.get("video") or d)
+            return k, s["src"], first and {**first, "said": words(first)[:420] if first["cc"] else "", "lane": "spark", "reused": c["reused"]}
+        except RuntimeError as e:
+            log(f"  sound of @{c['by']}: {str(e)[:90]}")
+            return k, k, c
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        for k, new, c in ex.map(one, ids):
+            if new == k:
+                continue
+            del pending[k]                       # its maker does not allow stitches, or it was looked at before: the copy goes too
+            seen[k] = time.strftime("%Y-%m-%d")
+            if c and new not in seen:
+                pending[new] = c
+    log(f"asked about {len(ids)} sounds, {sum(c.get('reused', 0) >= REUSED for c in pending.values())} waiting clips carry a trend")
 
 
 def ask(prompt: str) -> dict:
@@ -197,7 +270,7 @@ def sweep(state: dict, credits: int, minutes: float, log=print) -> dict[str, dic
     """Next page of every source, over and over, until the day's credits or minutes are used. New usable videos by id."""
     at, stop, found, listed = state.setdefault("at", {}), time.time() + minutes * 60, {}, 0
     seen = state.setdefault("seen", {})
-    sources = [("tag", t) for t in TAGS] + [("who", h) for h in CHANNELS]
+    sources = [("tag", t) for t in SPARK + TAGS] + [("who", h) for h in CHANNELS]
 
     def one(src: tuple) -> list[dict]:
         kind, name = src
@@ -225,7 +298,7 @@ def sweep(state: dict, credits: int, minutes: float, log=print) -> dict[str, dic
             for videos in ex.map(lambda x: one(x) if time.time() < stop else [], live):
                 listed += len(videos)
                 for v in videos:
-                    if (c := to_clip(v)) and c["cc"] and str(v["aweme_id"]) not in seen:
+                    if (c := to_clip(v)) and (c["cc"] or spark(c)) and str(v["aweme_id"]) not in seen:
                         found[str(v["aweme_id"])] = c
     log(f"{listed} videos listed for {spent} credits, {len(found)} new ones we may stitch")
     return found
@@ -253,15 +326,19 @@ def on_subject(said: str) -> str:
 def shortlist(found: dict, pending: dict, stop: float, log=print) -> None:
     """Read the captions of every new video (free) and add the on-subject ones to the waiting list, best PENDING kept."""
     def one(k: str) -> tuple[str, str]:
-        return k, on_subject(words(found[k])) if time.time() < stop else ""
+        return k, words(found[k]) if found[k]["cc"] and time.time() < stop else ""
+    keep = ("by", "text", "views", "secs", "url", "src", "sent", "made", "sound")
     with ThreadPoolExecutor(max_workers=12) as ex:
         for k, said in ex.map(one, sorted(found, key=lambda k: -found[k]["views"])):
-            if said:
-                pending[k] = {x: found[k][x] for x in ("by", "text", "views", "secs", "url", "src")} | {"said": said}
-    best = sorted(pending, key=lambda k: -worth(pending[k]))
-    for k in best[PENDING:]:
-        del pending[k]
-    log(f"{len(pending)} on-subject videos waiting")
+            if spark(found[k]):
+                if not GRIEF.search(said):
+                    pending[k] = {x: found[k][x] for x in keep} | {"said": said[:420], "lane": "spark"}
+            elif hit := on_subject(said):
+                pending[k] = {x: found[k][x] for x in keep} | {"said": hit}
+    for lane, rank in (("spark", heat), (None, worth)):
+        for k in sorted((k for k, c in pending.items() if c.get("lane") == lane), key=lambda k: -rank(pending[k]))[PENDING // 2:]:
+            del pending[k]
+    log(f"{len(pending)} videos waiting, {sum(c.get('lane') == 'spark' for c in pending.values())} of them everyday moments")
 
 
 def worth(c: dict) -> float:
@@ -269,13 +346,23 @@ def worth(c: dict) -> float:
     return math.log10(c["views"]) + min(5, len(ABOUT.findall(c["said"] + " " + c["text"])))
 
 
-def promising(pending: dict, n: int, log=print) -> list[str]:
+SPARK_READ = (
+    "\n\nI open short reels with ONE line a real person says, let the viewer expect something, then turn it into something nobody saw "
+    "coming. Score each video 1-10 on whether an ADULT in it says a line that works alone: clear in one second, a feeling everyone "
+    "knows (ignored, cut off, caught, panicking, fed up, proud, tricked, waiting forever), the kind of line friends repeat to each "
+    "other. 9-10 = you would quote it tomorrow; 5 = flat; 1-3 = song lyrics, a film or TV scene, tutorial, product, politics, "
+    "religion, sex, insults, tragedy, a child talking, or only funny with the picture.\n"
+    'Reply JSON: {"scores": [{"video": <number>, "score": 1-10}]}')
+
+
+def promising(pending: dict, n: int, log=print, rank=None, how: str = "") -> list[str]:
     """Of the n best waiting videos, those with a line worth stitching, strongest first."""
-    ids = sorted(pending, key=lambda k: -worth(pending[k]))[:n]
+    rank = rank or worth
+    ids = sorted(pending, key=lambda k: -rank(pending[k]))[:n]
     packs = [ids[i:i + 10] for i in range(0, len(ids), 10)]
 
     def judge(pack: list[str]) -> list[tuple[int, str]]:
-        d = ask("Sentences said in viral TikToks:\n" + "\n".join(f"{i}: (@{pending[k]['by']}) {pending[k]['said']}" for i, k in enumerate(pack)) + (
+        d = ask("Sentences said in viral TikToks:\n" + "\n".join(f"{i}: (@{pending[k]['by']}) {pending[k]['said']}" for i, k in enumerate(pack)) + (how or
             "\n\nI open short reels about AI, voice agents, phone calls, coding, jobs, money and business by playing ONE sentence "
             "from someone else's video, then answering it. Score each video 1-10 on whether a REAL PERSON in it says a sentence "
             "that works: bold, surprising or worrying, complete on its own, sincere, about technology, AI, work, talking or money. "
@@ -293,7 +380,17 @@ def promising(pending: dict, n: int, log=print) -> list[str]:
     with ThreadPoolExecutor(max_workers=2) as ex:
         good = [x for part in ex.map(judge, packs) for x in part]
     log(f"read {len(ids)}, {len(good)} hold a promising line")
-    return [k for sc, k in sorted(good, key=lambda x: (-x[0], -worth(pending[x[1]])))]
+    return [k for sc, k in sorted(good, key=lambda x: (-x[0], -rank(pending[x[1]])))]
+
+
+SPARK_LINE = (
+    "\n\nOne line will open a short reel: the viewer hears it, expects one thing, and I turn it into something nobody saw coming. "
+    "Pick the line people would repeat to a friend. It must be clear in one second with no context, carry a feeling everyone knows "
+    "(annoyed, caught, ignored, panicking, proud, jealous, fed up) and leave you wanting the reply. Score 1-10: 9-10 = quoted for "
+    "weeks; 8 = strong; 5 = flat; 1-3 = song lyrics, a news headline, product talk, a tutorial, half a thought, insults, sex, "
+    "politics or somebody's tragedy.\n"
+    'Reply JSON: {"line": <number>, "score": 1-10, "claim": "<= 12 words", "about": "the feeling, 2-5 words", '
+    '"expects": "what a viewer thinks comes next, <= 12 words", "speaker": ""}')
 
 
 def best_line(c: dict) -> dict | None:
@@ -301,7 +398,8 @@ def best_line(c: dict) -> dict | None:
     lines = c["lines"][:60]
     if not lines:
         return None
-    d = ask(f"Lines from a viral TikTok by @{c['by']} ({c['text'][:120]!r}):\n" + "\n".join(f"{i}: {x[2]}" for i, x in enumerate(lines)) + (
+    d = ask(f"Lines from a TikTok people keep sending to each other, by @{c['by']} ({c['text'][:120]!r}):\n"
+            + "\n".join(f"{i}: {x[2]}" for i, x in enumerate(lines)) + SPARK_LINE) if c.get("lane") == "spark" else ask(f"Lines from a viral TikTok by @{c['by']} ({c['text'][:120]!r}):\n" + "\n".join(f"{i}: {x[2]}" for i, x in enumerate(lines)) + (
         "\n\nOne line will open a short reel by someone who builds AI; they play it, then answer it. Pick the strongest: it makes "
         "sense with no context (no 'he', 'this', 'that' pointing at something unheard), it is a bold claim, a fear or a question, "
         "it is about AI, technology, talking, calls, coding or work, and it is said sincerely. Score 1-10: 9-10 = you must hear the reply; 8 = strong; 5 = flat; 1-3 = greeting, sponsor, "
@@ -315,14 +413,33 @@ def best_line(c: dict) -> dict | None:
     if not 0 <= i < len(lines) or sc < MIN_SCORE:
         return None
     return {"at": lines[i][:2], "says": lines[i][2], "score": sc, "claim": str(d.get("claim", ""))[:120],
-            "about": str(d.get("about", ""))[:60], "speaker": stitch.clean_label(str(d.get("speaker") or ""))}
+            "about": str(d.get("about", ""))[:60], "speaker": stitch.clean_label(str(d.get("speaker") or "")),
+            **({"lane": "spark", "expects": str(d.get("expects", ""))[:120]} if c.get("lane") == "spark" else {})}
 
 
-def seen_as(frames: list, says: str, about: str) -> tuple[bool, str, int]:
-    """hookhunt.is_real, waiting out Groq's per-minute limit on pictures."""
+def moment(frames: list, says: str) -> tuple[bool, str, int]:
+    """(usable, reason, grabs 1-10) for an everyday clip. Acting is fine here; children, film footage and AI people are not."""
+    import base64  # noqa: PLC0415
+    content = [{"type": "text", "text": (
+        "Frames from a short video. Its audio says: \"" + says[:300] + "\"\nusable = true only if an adult filmed by a normal "
+        "camera is on screen (acting out a joke is fine). usable = false for: anyone who looks under 18 as the main person, film, TV "
+        "or game footage, cartoons, AI-generated people, text-only or screen recordings, nudity, violence, injuries.\n"
+        "grabs = 1-10: with the sound off, does the very first look make a scroller stop (a clear face, a strong expression, "
+        "something happening)? 7 = an ordinary person talking straight to us; 5 = turned away, far off or dark.\n"
+        'Reply JSON only: {"usable": true|false, "grabs": 1-10, "reason": "short"}')}]
+    content += [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(p.read_bytes()).decode()}} for p in frames]
+    d = hookhunt._json(hookhunt.VISION, "", 200, content=content)
+    try:
+        return d.get("usable") is True, str(d.get("reason", ""))[:120], int(d.get("grabs", 0))
+    except (TypeError, ValueError):
+        return False, "no score", 0
+
+
+def seen_as(frames: list, says: str, about: str, lane: str | None = None) -> tuple[bool, str, int]:
+    """hookhunt.is_real (or moment, for everyday clips), waiting out Groq's per-minute limit on pictures."""
     for wait in (25, 45, 0):
         try:
-            return hookhunt.is_real(frames, says, about)
+            return moment(frames, says) if lane == "spark" else hookhunt.is_real(frames, says, about)
         except Exception as e:  # noqa: BLE001
             if "429" not in str(e) or not wait:
                 raise
@@ -366,12 +483,12 @@ def stock(shelf: Path, credits: int, clips: int, minutes: float, look_at: int, l
                 c["lines"] = listen(k, c, work)
                 if not (b := best_line(c)):
                     return None
-                real, why, looks = seen_as(hookhunt._frames(d / "full.mp4", *b["at"], d), b["says"], b["about"])
+                real, why, looks = seen_as(hookhunt._frames(d / "full.mp4", *b["at"], d), b["says"], b["about"], b.get("lane"))
                 if not real or looks < MIN_LOOK:
                     log(f"  no: @{c['by']} {b['says'][:60]!r} (real {real}, looks {looks}: {why})")
                     return None
                 cut(d / "full.mp4", *b["at"], shelf / f"{k}.mp4")
-                return {**{x: c[x] for x in ("by", "text", "views", "url")}, **b, "looks": looks, "added": today}
+                return {**{x: c[x] for x in ("by", "text", "views", "url", "sent", "made", "reused") if x in c}, **b, "looks": looks, "added": today}
             except Exception as e:  # noqa: BLE001 -- one bad video never ends the day
                 log(f"  skip @{c['by']}: {str(e)[:100]}")
                 return None
@@ -379,9 +496,19 @@ def stock(shelf: Path, credits: int, clips: int, minutes: float, look_at: int, l
                 done.add(k)
                 shutil.rmtree(d, ignore_errors=True)
         done: set[str] = set()
-        judged = sorted(pending, key=lambda k: -worth(pending[k]))[:look_at]
-        ids = promising(pending, look_at, log)
-        done |= set(judged) - set(ids)
+        prove(pending, state["seen"], 40, log)
+        talk = {k: c for k, c in pending.items() if c.get("lane") != "spark"}
+        judged = sorted(talk, key=lambda k: -worth(talk[k]))[:look_at]
+        said = promising(talk, look_at, log)
+        done |= set(judged) - set(said)
+        # Their captions are free to read, so many are read and few are listened to. Without captions only a proven trend is heard.
+        moments = {k: c for k, c in pending.items() if c.get("lane") == "spark" and k not in index}
+        told = {k: c for k, c in moments.items() if len(c["said"].split()) >= 5}
+        read_now = sorted(told, key=lambda k: -heat(told[k]))[:look_at]
+        hot = promising(told, look_at, log, heat, SPARK_READ)
+        done |= set(read_now) - set(hot)
+        hot += sorted((k for k in moments if k not in told and moments[k].get("reused", 0) >= REUSED), key=lambda k: -heat(moments[k]))[:10]
+        ids = [k for i in range(max(len(hot), len(said))) for k in (*hot[2 * i:2 * i + 2], *said[i:i + 1])]     # two moments, then one talker
         with ThreadPoolExecutor(max_workers=2) as ex:
             for k, got in zip(ids, ex.map(one, ids)):
                 if got:
@@ -401,47 +528,104 @@ def stock(shelf: Path, credits: int, clips: int, minutes: float, look_at: int, l
     return added
 
 
-def pairs(index: dict, topics: dict[str, str], used: set) -> list[tuple[int, str, str]]:
-    """(score, clip, topic), best first: every free line on the shelf against every topic."""
+ABOUT_CLIP = re.compile(r"\b(this|that|the) (clip|video|tiktok|guy|woman|man|lady|girl|person)\b|\bi (built|made|wrote|sell|created)\b|https?:", re.I)
+
+
+EXAMPLE = "You only had to tell the laptop once."      # the model once handed the example back as its own (2026-12-30)
+
+
+def plain(line: str) -> str:
+    return re.sub(r"[^a-z]", "", line.lower())
+
+
+def turn_ok(turn: str) -> bool:
+    """A line the voice can say: short, plain, no question (the script's own comes next), no claim about the builder, no number."""
+    return (turn.isascii() and 4 <= len(turn.split()) <= 18 and turn.endswith((".", "!")) and "?" not in turn
+            and not re.search(r"\d|[<>{}\[\]\"]", turn) and not ABOUT_CLIP.search(turn) and not GRIEF.search(turn))
+
+
+def lands(says: str, turn: str, question: str) -> tuple[int, str]:
+    """A second reader, who only hears the three lines: 1-10, and why."""
+    d = ask(f'A short video opens like this.\nClip of a stranger: "{says}"\nNarrator: "{turn} {question}"\n\nYou scroll fast and know '
+            "nothing about the narrator. Score 1-10: 9-10 = you laugh or go 'wait, what', and the question feels like the only possible "
+            "next line; 7 = it follows and surprises a little; 5 = you can see what they tried; 1-3 = two unrelated things glued together, "
+            'or it only repeats the clip.\nReply JSON: {"score": 1-10, "why": "<= 12 words"}')
+    try:
+        return int(d["score"]), str(d.get("why", ""))[:100]
+    except (KeyError, TypeError, ValueError):
+        return 0, "no answer"
+
+
+def pairs(index: dict, topics: dict[str, str], used: set) -> list[tuple[int, str, str, str]]:
+    """(score, clip, topic, turn), best first: every free line on the shelf against every topic."""
     ids = [k for k in index if k not in used]
     packs = [ids[i:i + 50] for i in range(0, len(ids), 50)]
 
-    def judge(pack: list[str]) -> list[tuple[int, str, str]]:
-        d = ask("Lines real people say in viral clips:\n" + "\n".join(f"{i}: {index[k]['says']}" for i, k in enumerate(pack)) +
-                "\n\nMy short reels, each answers one question:\n" + "\n".join(f"{t}: {q}" for t, q in topics.items()) + (
-                "\n\nA reel OPENS on one line, then I react to it and answer my question. Give the pairs where the line sets the reel up "
-                "best and my reel is a natural, honest reply to it. It need not be the same subject word for word, but a stranger must see "
-                "the link at once. Score 1-10: 9-10 = made for each other; 8 = clear and strong; 5 = you have to explain the link. "
+    def judge(pack: list[str]) -> list[tuple[int, str, str, str]]:
+        d = ask("Lines real people say in viral clips:\n" + "\n".join(f"{i}: {index[k]['says']}" + (f" (viewer expects: {index[k]['expects']})" if index[k].get("expects") else "") for i, k in enumerate(pack)) +
+                "\n\nMy short reels, each answers one question:\n" + "\n".join(f"R{i}: {q}" for i, q in enumerate(topics.values())) + (
+                "\n\nThis is trend jacking: take a moment people already love and give it an ending they did not expect. A reel OPENS on one "
+                "line, then I say one TURN sentence, then my question word for word. The link is the FEELING or the SITUATION, not the "
+                "subject: a mother counting to three belongs to a reel about deadlines, even if the clip is about bedtime. "
+                "The best pairs make the viewer think 'I did not see that coming', and then it makes perfect sense.\n"
+                "The turn: 5 to 15 plain spoken words, one statement, no question. It takes the clip's situation and flips it toward my "
+                "question. It never mentions a clip or video, never repeats the line, never answers my question, never says what I built, "
+                "no numbers, no names.\n"
+                f"Example, for a reel I do not have: line 'I've told you a hundred times!' + 'Why do computers never forget a password?' -> '{EXAMPLE}'\n"
+                "Score 1-10: 9-10 = surprising and obvious at once; 8 = clear and strong; 5 = you have to explain the link. "
                 "Up to 8 pairs, best first; none if none reach 7.\n"
-                'Reply JSON: {"pairs": [{"line": <number>, "reel": "<name>", "score": 1-10}]}'))
+                'Reply JSON: {"pairs": [{"line": <number>, "reel": "R<number>", "score": 1-10, "turns": ["<the sentence>", "<a different idea for it>"]}]}'))
         out = []
         for x in d.get("pairs", []):
             try:
-                i, t, sc = int(x["line"]), str(x["reel"]), int(x["score"])
-            except (KeyError, TypeError, ValueError):
+                i, t, sc = int(x["line"]), list(topics)[int(str(x["reel"]).lstrip("R"))], int(x["score"])
+            except (KeyError, TypeError, ValueError, IndexError):
                 continue
-            if 0 <= i < len(pack) and t in topics and sc >= MIN_SCORE:
-                out.append((sc, pack[i], t))
+            if 0 <= i < len(pack) and sc >= MIN_SCORE - 1:       # lands() has the last word
+                turns = x.get("turns") if isinstance(x.get("turns"), list) else []
+                turns = [" ".join(str(y).replace("\u2019", "'").split()) for y in turns[:2]]
+                out += [(sc, pack[i], t, y) for y in turns if plain(y) != plain(EXAMPLE)] or [(sc, pack[i], t, "")]
         return out
     with ThreadPoolExecutor(max_workers=2) as ex:
         out = [x for part in ex.map(judge, packs) for x in part]
-    return sorted(out, key=lambda x: (-x[0], -index[x[1]]["score"], -index[x[1]]["views"], x[2]))
+    return sorted(out, key=lambda x: (-x[0], -index[x[1]]["score"], -heat(index[x[1]]), x[2]))
 
 
-def pick(shelf: Path, topics: dict[str, str], checks: int = 10, log=print) -> dict:
+def pick(shelf: Path, topics: dict[str, str], checks: int = 10, log=print, turns: list | tuple = ()) -> dict:
     index = {k: c for k, c in read(shelf / "index.json").items() if (shelf / f"{k}.mp4").exists()}
     work = ROOT / "output" / ".hunt"
-    for sc, k, t in pairs(index, topics, hookhunt.used())[:checks]:
+
+    def result(k: str, t: str, turn: str, sc: int, looks: int) -> dict:
+        c, clip = index[k], shelf / f"{k}.mp4"
+        secs = stitch._probe(clip)[0]
+        return {"id": k, "title": c["text"], "channel": f"@{c['by']}", "views": c["views"], "url": c["url"], "clip": str(clip),
+                "start": 0.0, "end": round(secs, 2), "cut": round(secs, 2), "says": c["says"], "claim": c["claim"], "score": sc,
+                "looks": looks, "speaker": c["speaker"] or f"@{c['by']}", "credit": f"@{c['by']} on TikTok", "topic_file": t, "turn": turn}
+    gone = hookhunt.used()
+    written = [x for x in turns if x["clip"] in index and x["clip"] not in gone and x["topic"] in topics and turn_ok(x["turn"])]
+    if written:
+        x = max(written, key=lambda x: heat(index[x["clip"]]))
+        log(f"  written: {index[x['clip']]['says']!r} -> {x['turn']!r} -> {topics[x['topic']]!r} ({len(written)} ready)")
+        return result(x["clip"], x["topic"], x["turn"], 10, index[x["clip"]]["looks"])
+    found = pairs(index, topics, hookhunt.used())[:checks * 2]
+    tried = []
+    for sc, k, t, turn in found:                 # a second reader hears clip, turn and question before anything is made of it
+        ok, why = lands(index[k]["says"], turn, topics[t]) if turn_ok(turn) else (0, "not a line we can say")
+        log(f"  {ok}/10 {index[k]['says']!r} -> {turn!r} -> {topics[t]!r} ({why})")
+        tried.append((ok, sc, k, t, turn if ok >= LANDS else ""))
+    if any(x[4] for x in tried):
+        tried = [x for x in tried if x[4]]
+    for ok, sc, k, t, turn in sorted(tried, key=lambda x: (-x[0], -x[1], -heat(index[x[2]])))[:checks]:
         c, clip = index[k], shelf / f"{k}.mp4"
         secs = stitch._probe(clip)[0]
         d = work / k
         d.mkdir(parents=True, exist_ok=True)
-        real, why, looks = seen_as(hookhunt._frames(clip, 0, secs, d), c["says"], f"{topics[t]} (AI, technology, phone calls)")
+        # with a turn the clip need not look like the topic: that is the surprise
+        real, why, looks = (True, "seen when it was saved", c["looks"]) if turn else seen_as(
+            hookhunt._frames(clip, 0, secs, d), c["says"], f"{topics[t]} (AI, technology, phone calls)")
         log(f"  {sc}/10, looks {looks}, real {real} | {t} | @{c['by']}: {c['says']!r} ({why})")
         if real and looks >= MIN_LOOK:
-            return {"id": k, "title": c["text"], "channel": f"@{c['by']}", "views": c["views"], "url": c["url"], "clip": str(clip),
-                    "start": 0.0, "end": round(secs, 2), "cut": round(secs, 2), "says": c["says"], "claim": c["claim"], "score": sc,
-                    "looks": looks, "speaker": c["speaker"] or f"@{c['by']}", "credit": f"@{c['by']} on TikTok", "topic_file": t}
+            return result(k, t, turn, sc, looks)
     raise RuntimeError(f"none of the {len(index)} saved clips fits the {len(topics)} waiting topics well enough")
 
 
@@ -472,14 +656,18 @@ def main() -> int:
     if not topics:
         print("no topics waiting in scripts/topics/")
         return 3
-    found = pick(a.pick, {t: r[0] for t, r in topics.items()})
+    turns = json.loads(TURNS.read_text(encoding="utf-8")) if TURNS.exists() else []
+    found = pick(a.pick, {t: r[0] for t, r in topics.items()}, turns=turns)
+    gone, has = hookhunt.used() | {found["id"]}, {x["clip"] for x in turns}
+    write(LINES, {k: {x: c[x] for x in ("says", "expects", "views") if c.get(x)} for k, c in read(a.pick / "index.json").items()
+                  if k not in gone and k not in has})
     hookhunt.LAST.write_text(json.dumps(found, indent=1, ensure_ascii=False), encoding="utf-8")
     a.out.mkdir(parents=True, exist_ok=True)
     rows = topics[found["topic_file"]]
     (a.out / "hunt_topic.txt").write_text(rows[0], encoding="utf-8")
     (a.out / "hunt_facts.txt").write_text(" ".join(rows[1:]), encoding="utf-8")
     (a.out / "hunt_file.txt").write_text(f"scripts/topics/{found['topic_file']}.txt", encoding="utf-8")
-    print(json.dumps({k: found[k] for k in ("url", "views", "says", "speaker", "score", "looks", "topic_file")}, indent=1, ensure_ascii=False))
+    print(json.dumps({k: found[k] for k in ("url", "views", "says", "speaker", "score", "looks", "topic_file", "turn")}, indent=1, ensure_ascii=False))
     return 0
 
 

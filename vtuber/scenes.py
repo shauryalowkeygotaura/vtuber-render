@@ -119,6 +119,8 @@ def cast(lines: list[str], script: str = "", library: dict[str, str] | None = No
     mine = chosen()
     if lines and all(key(x) in mine for x in lines):
         return [mine[key(x)] for x in lines]
+    if len(lines) > 2 and all(key(x) in mine for x in lines[1:]):      # the turn after the clip (hookbank) shares the question's world
+        return [mine[key(x)] for x in lines[1:2] + lines[1:]]
     library = {n: t for n, t in (catalogue() if library is None else library).items() if n not in DARK}
     if not library:
         raise RuntimeError(f"no scenes in {LIBRARY}: run scripts/build_looks.py")

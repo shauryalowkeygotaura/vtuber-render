@@ -41,10 +41,10 @@ def test_only_tiktoks_own_servers():
 
 def test_best_pair_first_and_never_a_used_clip(monkeypatch):
     index = {k: {"says": k, "score": 8, "views": v} for k, v in (("a", 5), ("b", 9), ("gone", 99))}
-    monkeypatch.setattr(hb, "ask", lambda p: {"pairs": [{"line": 0, "reel": "t1", "score": 8}, {"line": 1, "reel": "t1", "score": 8},
-                                                        {"line": 1, "reel": "t2", "score": 9}, {"line": 0, "reel": "t2", "score": 5},
-                                                        {"line": 7, "reel": "t1", "score": 9}, {"line": 0, "reel": "no", "score": 9}]})
-    assert hb.pairs(index, {"t1": "", "t2": ""}, {"gone"}) == [(9, "b", "t2"), (8, "b", "t1"), (8, "a", "t1")]
+    monkeypatch.setattr(hb, "ask", lambda p: {"pairs": [{"line": 0, "reel": "R0", "score": 8}, {"line": 1, "reel": "R0", "score": 8},
+                                                        {"line": 1, "reel": "R1", "score": 9}, {"line": 0, "reel": "R1", "score": 5},
+                                                        {"line": 7, "reel": "R0", "score": 9}, {"line": 0, "reel": "R9", "score": 9}]})
+    assert hb.pairs(index, {"t1": "", "t2": ""}, {"gone"}) == [(9, "b", "t2", ""), (8, "b", "t1", ""), (8, "a", "t1", "")]
 
 
 def test_the_sweep_stops_at_the_budget_and_goes_deeper_next_day(monkeypatch):
@@ -56,6 +56,7 @@ def test_the_sweep_stops_at_the_budget_and_goes_deeper_next_day(monkeypatch):
         return {"videos": [], "cursor": q.get("cursor", 0) + 30, "has_more": True}
     monkeypatch.setattr(hb, "call", call)
     monkeypatch.setattr(hb, "TAGS", ("ai", "tech"))
+    monkeypatch.setattr(hb, "SPARK", ())
     monkeypatch.setattr(hb, "CHANNELS", ())
     monkeypatch.setattr(hb, "spent", 0)
     state = {}
@@ -97,3 +98,65 @@ def test_subject_beats_raw_views():
 def test_a_line_that_points_at_nothing_is_not_a_hook():
     assert hb.VAGUE.match("It gives him the code in ten seconds.") and hb.VAGUE.match("And they never told us.") and hb.VAGUE.match("Number two, upload a photo.")
     assert not hb.VAGUE.match("Do you want to know the scariest thing about AI?") and not hb.VAGUE.match("Italy banned it.")
+
+
+def shared(**changes):
+    return but(statistics={"play_count": 1_000_000, "share_count": 50_000}, create_time=1, **changes)
+
+
+def test_what_people_send_on_is_taken_without_captions_or_ai():
+    c = hb.to_clip(shared(description="when the customer says let me finish"))
+    assert c["sent"] == 0.05 and hb.spark(c) and not hb.spark(hb.to_clip(GOOD))
+    assert hb.heat({**c, "reused": 50_000}) > hb.heat(c) > hb.heat({**c, "sent": 0.001})
+
+
+def test_a_copied_trend_is_swapped_for_its_original(monkeypatch):
+    src = "7000000000000000009"
+    music = {"id": "7000000000000000001", "extracted_from_aweme_id": src, "owner": {"unique_id": "maker"}}
+    copy_of = hb.to_clip(shared(added_sound=music))
+    first = shared(aweme_id=src, author__unique_id="maker")
+    monkeypatch.setattr(hb, "call", lambda path, **q: {"music": {"video_count": 75200}} if path.endswith("/song") else {"video": first})
+    pending, seen = {"1": {**copy_of, "lane": "spark"}}, {}
+    hb.prove(pending, seen, 5, log=lambda *_: None)
+    assert list(pending) == [src] and pending[src]["reused"] == 75200 and pending[src]["by"] == "maker" and "1" in seen
+    first["restrictions"]["allow_stitch"] = False      # its maker said no: the copy is not used either
+    pending = {"1": {**copy_of, "lane": "spark"}}
+    hb.prove(pending, {}, 5, log=lambda *_: None)
+    assert pending == {}
+    assert hb.sound(shared(added_sound={**music, "external_songs": [{"song_id": "1"}]})) == {}      # a released song is no line
+
+
+def test_only_a_plain_turn_is_spoken():
+    assert hb.turn_ok("Funny, a machine never says that when you talk over it.")
+    for bad in ("In this video he is wrong about that.", "I built one that never does that.", "Would a machine ever say that?",
+                "9 out of 10 callers feel exactly that way.", "No.", "It\u2019s the same on the phone now."):
+        assert not hb.turn_ok(bad), bad
+
+
+def test_a_clip_with_a_good_turn_need_not_look_like_the_topic(monkeypatch, tmp_path):
+    index = {k: {"says": k, "score": 9, "views": 9, "by": "x", "text": "", "url": "", "claim": "", "looks": 8, "speaker": ""} for k in "ab"}
+    hb.write(tmp_path / "index.json", index)
+    for k in index:
+        (tmp_path / f"{k}.mp4").write_bytes(b"x")
+    monkeypatch.setattr(hb, "pairs", lambda *_: [(9, "a", "t", "Nobody says that to a machine."), (8, "b", "t", "A machine would have let you finish.")])
+    monkeypatch.setattr(hb, "lands", lambda says, turn, q: (3, "glued") if says == "a" else (8, "ha"))
+    monkeypatch.setattr(hb.stitch, "_probe", lambda p: (3.0, True))
+    monkeypatch.setattr(hb.hookhunt, "_frames", lambda *a: [])
+    monkeypatch.setattr(hb.hookhunt, "used", lambda: set())
+    monkeypatch.setattr(hb, "seen_as", lambda *a: (_ for _ in ()).throw(AssertionError("no second look")))
+    got = hb.pick(tmp_path, {"t": "Can you cut an AI off?"}, log=lambda *_: None)
+    assert got["id"] == "b" and got["turn"] == "A machine would have let you finish."
+    mine = [{"clip": "a", "topic": "t", "turn": "Try that with a phone menu."}, {"clip": "zz", "topic": "t", "turn": "Not on the shelf any more."}]
+    assert hb.pick(tmp_path, {"t": "Can you cut an AI off?"}, log=lambda *_: None, turns=mine)["turn"] == "Try that with a phone menu."
+
+
+def test_every_written_turn_can_be_spoken():
+    import json
+    for x in json.loads(hb.TURNS.read_text(encoding="utf-8")):
+        assert hb.turn_ok(x["turn"]) and hb.VID.match(x["clip"]) and set(x) == {"clip", "topic", "turn"}, x
+
+
+def test_the_turn_shares_the_questions_picture(monkeypatch):
+    from vtuber import scenes
+    monkeypatch.setattr(scenes, "chosen", lambda: {"can it": "fox_mask", "stay": "vault_blueprint", "no": "vault_open"})
+    assert scenes.cast(["A machine would wait.", "Can it?", "Stay.", "No."]) == ["fox_mask", "fox_mask", "vault_blueprint", "vault_open"]
