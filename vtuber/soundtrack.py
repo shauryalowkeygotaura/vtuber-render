@@ -297,6 +297,9 @@ def plan(edit: dict, seed: int | None = None) -> list[dict]:
     if edit.get("background") == "take":   # no entrances to score: the sound is the ball travelling
         for i, b in enumerate(out):
             b["sfx"] = "none" if b.get("cont") or i == 0 else ("soft_whoosh", "whoosh")[i % 2]
+    for a, b in zip(out, out[1:]):         # the pause before the answer is silent: the answer lands with nothing on top
+        if a.get("held"):
+            b["sfx"] = "none"
     # movement sounds: one every 0.9 s at most, and they step aside for meaning sounds
     cue_times = [t for b in out for _, t in b["cues"]]
     last = -9.0
@@ -456,6 +459,8 @@ def build(edit: dict, dest: Path) -> Path:
     for b in beats:
         for name, t in b["cues"]:
             ln = USER_MEMES[name]["max_s"] if name in USER_MEMES else CUE_MAX_S
+            if b.get("held") and t < b["held"]:              # a phone ringing on the last word stops with the voice
+                ln = min(ln, max(0.2, b["held"] - t))
             hits.append((t, name, f"atrim=0:{ln},afade=t=out:st={ln - 0.18:.2f}:d=0.18,"))
     for t, name, trim in hits:
         q, max_ms, peak, off = SFX[name]

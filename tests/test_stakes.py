@@ -167,3 +167,31 @@ def test_a_breath_after_the_answer_is_not_the_dark_moment():
              [(0, 2, "Will it work?"), (2.1, 4, "He waits."), (4.9, 6, "It answers."), (6.35, 7, "Comment PHONE now.")]]
     shots = director.direct(beats, use_llm=False)
     assert [s["text"] for s in shots if s.get("held")] == ["He waits."]
+
+
+def test_a_slow_line_early_on_does_not_take_the_silence():
+    beats = [{"start": a, "end": b, "text": x} for a, b, x in
+             [(0, 2, "Can it hear you?"), (2.1, 4, "You said that's fine."), (5.0, 6, "It wasn't."), (6.2, 8, "Nobody asks twice."),
+              (8.7, 10, "Mine hears you."), (10.2, 11, "Comment TONE now.")]]
+    shots = director.direct(beats, use_llm=False)
+    assert [s["text"] for s in shots if s.get("held")] == ["Nobody asks twice."]
+
+
+def test_nothing_sounds_in_the_pause_before_the_answer():
+    from vtuber import soundtrack
+    beats = [{"start": 0.0, "end": 3.0, "text": "Ask it."}, {"start": 3.0, "end": 6.0, "held": 5.2, "text": "It works for them."},
+             {"start": 6.0, "end": 9.0, "text": "Yes you can."}, {"start": 9.0, "end": 11.0, "text": "Comment TRICK."}]
+    got = soundtrack.plan({"beats": beats, "background": "take", "captions": []})
+    assert got[2]["sfx"] == "none" and got[1]["sfx"] != "none"
+
+
+def test_the_hook_clip_softens_under_our_first_line():
+    import numpy as np
+    from vtuber import compose
+    img = np.zeros((compose.H, compose.W, 3), np.float32)
+    img[:, ::2] = 255
+    same = img.copy()
+    compose._soften(same, 0)
+    assert (same == img).all()
+    compose._soften(img, 1)
+    assert img.std() < 25 and img.mean() < 110

@@ -80,8 +80,12 @@ def direct(beats: list[dict], seed: int = 7, use_llm: bool = True) -> list[dict]
             a["held"], a["gap"] = a["end"], b["start"] - a["end"]    # the voice stops on purpose here (talk.HOLD_S), right before the answer
         a["end"] = b["start"]
     pauses = [s for s in shots if s.get("held")]
-    for s in pauses:                             # the longest one is on purpose; a breath after the answer once took its place
-        if s is not max(pauses, key=lambda x: x["gap"]):
+    first = [i for i, s in enumerate(shots) if not s.get("cont")]      # where each sentence starts
+    c = next((n for n, i in enumerate(first) if i >= len(shots) - 3 and re.search(r"\bcomment\b", shots[i]["text"], re.I)), None)
+    before = shots[first[c - 1] - 1] if c and c > 1 else None          # the shot right before the answer, the last sentence but one
+    right = before if before in pauses else max(pauses, key=lambda x: x["gap"], default=None)
+    for s in pauses:                             # one pause is on purpose; a slow "that's fine." early on was longer once (30 Dec)
+        if s is not right:
             del s["held"]
     if shots:
         shots[0]["start"] = 0.0
