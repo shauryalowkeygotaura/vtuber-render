@@ -7,7 +7,9 @@
 The videos are rendered on GitHub (vtuber-render, football-shorts-autopilot, format-render) and wait there as run
 artifacts; this pulls the finished ones down, because GitHub cannot write to this PC. Hand-made videos come first:
 a reel in instagram/revengine.notes/ready/, a long video in long-form/ready/<name>/.
-Yesterday's files move to Deliverables/earlier/<date>/. With nothing new, a folder keeps what it has.
+A video stays until it is ticked as uploaded on the page (scripts/tick.py) or deleted from its folder: days can be
+missed, nothing is skipped. The reel is one video in three folders, so its next one needs all three ticks. Ticked files
+move to Deliverables/earlier/<date>/ when the next one comes.
 
     python scripts/batch.py
 """
@@ -52,8 +54,14 @@ SOURCES = {"reel": "vtuber-render", "football": "football-shorts-autopilot", "lo
 CSS = """body{font:16px/1.5 system-ui;background:#111;color:#eee;max-width:1000px;margin:32px auto;padding:0 16px}
 section{border-top:1px solid #444;padding:16px 0}div{display:grid;grid-template-columns:260px 1fr;gap:24px;margin:16px 0}video{width:260px;border-radius:8px}
 textarea{width:100%;box-sizing:border-box;background:#1c1c1c;color:#eee;border:1px solid #444;border-radius:6px;padding:8px;font:14px/1.4 system-ui}
-button{padding:6px 14px;margin:4px 0;cursor:pointer}a{color:#8cf}@media(max-width:700px){div{grid-template-columns:1fr}}"""
-JS = """function cp(b){const t=b.previousElementSibling;t.select();document.execCommand('copy');b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1500)}"""
+label{display:inline-block;padding:10px 16px;border:1px solid #666;border-radius:8px;cursor:pointer;font-weight:600}label.on{background:#17452a;border-color:#3c9}
+input{width:20px;height:20px;vertical-align:-4px;margin-right:8px}button{padding:6px 14px;margin:4px 0;cursor:pointer}a{color:#8cf}@media(max-width:700px){div{grid-template-columns:1fr}}"""
+JS = """function cp(b){const t=b.previousElementSibling;t.select();document.execCommand('copy');b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1500)}
+async function tk(b){const on=b.checked;b.disabled=true;let r=null;
+try{r=await fetch('/tick',{method:'POST',body:new URLSearchParams({slot:b.dataset.slot,day:b.dataset.day,done:on?1:0})})}catch(e){}
+b.disabled=false;if(r&&r.ok){b.parentNode.className=on?'on':'';return}
+b.checked=!on;if(r&&r.status===409){location.reload();return}
+alert('Not saved. Open the page again with the shortcut Upload page.')}"""
 
 
 def _gh(*args: str, timeout: int = 60) -> str:
@@ -198,9 +206,54 @@ def _retire(today: Path, slot: str, day: str) -> None:
     shutil.move(str(d), str(dest))
 
 
+def _read(f: Path) -> dict:
+    try:
+        d = json.loads(f.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def since(today: Path) -> dict[str, str]:
+    """{slot: the day its video arrived}. A slot changes at most once a day, so the day names the video."""
+    return _read(today / ".state.json").get("since") or {}
+
+
+def ticks(today: Path) -> dict[str, str]:
+    return _read(today / ".ticks.json")
+
+
+def tick(today: Path, slot: str, done: bool) -> None:
+    t = ticks(today)
+    t.pop(slot, None)
+    if done:
+        t[slot] = since(today).get(slot, "?")
+    part = today / ".ticks.part"
+    part.write_text(json.dumps(t, indent=1), encoding="utf-8")
+    part.replace(today / ".ticks.json")
+
+
+def waits(today: Path, slot: str, came: dict, done: dict) -> bool:
+    """A video is in the folder and nobody said it is uploaded."""
+    return any((today / slot).glob("*.mp4")) and done.get(slot) != came.get(slot, "?")
+
+
+def notes_for(today: Path, day: str) -> list[str]:
+    came, done, out = since(today), ticks(today), []
+    for s in SLOTS:
+        if not any((today / s).glob("*.mp4")):
+            out.append(f"{s}: nothing yet")
+        elif waits(today, s, came, done) and came.get(s) != day:
+            out.append(f"{s}: the video from {came.get(s, 'earlier')} is not ticked yet; the next one waits")
+        elif not waits(today, s, came, done) and came.get(s) != day:
+            out.append(f"{s}: ticked, nothing new is ready")
+    return out
+
+
 def build(box: Path, now: dt.datetime, listing=artifacts, fetch=download) -> tuple[list[str], list[str]]:
     """Returns the slots that got new content in this run, and notes."""
     today, day = box / "today", f"{now:%Y-%m-%d}"
+    done = ticks(today)
     today.mkdir(parents=True, exist_ok=True)
     sf = today / ".state.json"
     st = json.loads(sf.read_text(encoding="utf-8")) if sf.exists() else {"used": [], "since": {}}
@@ -210,6 +263,8 @@ def build(box: Path, now: dt.datetime, listing=artifacts, fetch=download) -> tup
         slots = FROM_REEL if kind == "reel" else (kind,)
         if any(st["since"].get(s) == day for s in slots):
             continue                                     # today's is already here; the next one is for tomorrow
+        if any(waits(today, s, st["since"], done) for s in slots):
+            continue                                     # not uploaded yet
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             try:
                 mine = [p for p in local(kind, box) if p.name not in st["used"]]
@@ -248,26 +303,37 @@ def build(box: Path, now: dt.datetime, listing=artifacts, fetch=download) -> tup
             note.unlink(missing_ok=True)
             if s in WARN:
                 (today / s / "CHECK FACTS FIRST.txt").write_text(WARN[s] + "\n", encoding="utf-8")
-            if st["since"].get(s) != day:
-                notes.append(f"{s}: nothing new, still the video from {st['since'].get(s, 'earlier')}")
         else:
             note.write_text("No finished video for this folder yet. It fills by itself when one is rendered.\n", encoding="utf-8")
-            notes.append(f"{s}: nothing yet")
+    notes += notes_for(today, day)
     (today / "index.html").write_text(page(today, notes, f"{now:%d %b %Y}"), encoding="utf-8")
     return fresh, notes
 
 
-def page(today: Path, notes: list[str], day: str) -> str:
-    e, out = html.escape, []
+def page(today: Path, notes: list[str], day: str, live: bool = False) -> str:
+    """`live`: served by tick.py, so the boxes work. The file on disk shows them greyed out."""
+    e, out, came, done = html.escape, [], since(today), ticks(today)
+
+    def box(s: str) -> str:
+        on = not waits(today, s, came, done)
+        return (f'<label class="{"on" if on else ""}"><input type="checkbox" autocomplete="off" data-slot="{e(s)}" data-day="{e(came.get(s, "?"))}" '
+                f'{"checked " if on else ""}{"" if live else "disabled "}onchange="tk(this)"> Uploaded (or skip it): bring the next one</label>')
+
+    def poster(s: str, v: Path) -> str:
+        return f'poster="{e(s)}/{e(v.stem)}.jpg" ' if v.with_suffix(".jpg").is_file() else ""
+
     for s, (label, link) in SLOTS.items():
         rows = []
         for v in sorted((today / s).glob("*.mp4")):
             text = v.with_suffix(".txt").read_text(encoding="utf-8").strip()
-            rows.append(f'<div><video src="{e(s)}/{e(v.name)}" controls preload="metadata"></video><p>{e(s)}/{e(v.name)}<br>'
+            rows.append(f'<div><video src="{e(s)}/{e(v.name)}" {poster(s, v)}controls preload="metadata"></video><p>{e(s)}/{e(v.name)}<br>'
                         f'<textarea readonly rows="8">{e(text)}</textarea><button onclick="cp(this)">Copy</button></p></div>')
-        out.append(f'<section><h2><a href="{link}" target="_blank" rel="noopener">{e(label)}</a></h2>{f"<p><b>{e(WARN[s])}</b></p>" if s in WARN and rows else ""}{"".join(rows) or "<p>Nothing yet.</p>"}</section>')
+        out.append(f'<section><h2><a href="{link}" target="_blank" rel="noopener">{e(label)}</a></h2>{f"<p><b>{e(WARN[s])}</b></p>" if s in WARN and rows else ""}{box(s) if rows else ""}{"".join(rows) or "<p>Nothing yet.</p>"}</section>')
     return (f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Upload {day}</title>'
-            f"<style>{CSS}</style><h1>Upload between 2 and 4 pm, {day}</h1><p>Watch each one before you upload it.</p>"
+            f"<style>{CSS}</style><h1>Upload between 2 and 4 pm, {day}</h1><p>Watch each one before you upload it, then tick it. "
+            "An unticked video stays here until you are back. The next one comes on the next day at 1:45 pm. "
+            "The reel is the same video in three places: tick all three.</p>"
+            f"{'' if live else '<p><b>To tick, open the page with the shortcut Upload page in this folder.</b></p>'}"
             f"{''.join(out)}{''.join(f'<p>{e(n)}</p>' for n in notes)}<script>{JS}</script></html>")
 
 
@@ -296,5 +362,11 @@ if __name__ == "__main__":
     fresh, notes = build(BOX, now)
     print(f"{now:%Y-%m-%d %H:%M} new: {', '.join(fresh) or 'none'}", *notes, sep="\n")
     if fresh or now.hour < 14:                       # the second run of the day only speaks up when it found something
-        toast(f"{len(fresh)} of {len(SLOTS)} folders have new videos", ", ".join(fresh) or "Nothing new was rendered since yesterday",
-              (BOX / "today" / "index.html").as_uri())
+        if __package__:
+            from . import tick as pg
+        else:
+            import tick as pg
+        left = [s for s in SLOTS if waits(BOX / "today", s, since(BOX / "today"), ticks(BOX / "today"))]
+        text = f"New: {', '.join(fresh)}" if fresh else "Tick what you uploaded, then the next ones come" if left else "Nothing new is ready"
+        toast(f"{len(left)} of {len(SLOTS)} folders to upload", text,
+              pg.URL if pg.start() else (BOX / "today" / "index.html").as_uri())
