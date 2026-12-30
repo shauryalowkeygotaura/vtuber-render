@@ -10,6 +10,11 @@
   "turn": "That's your own voice, every time you say you're fine."
  },
  {
+  "clip": "7642491113651113230",
+  "topic": "03-studio-with-no-staff",
+  "turn": "Meanwhile, one game studio hired nobody at all."
+ },
+ {
   "clip": "7489409902377454870",
   "topic": "07-what-a-call-costs",
   "turn": "And that's only the typing. Now pick up the phone."
@@ -18,6 +23,11 @@
   "clip": "7650346808694050056",
   "topic": "09-caller-is-angry",
   "turn": "And you still say thank you, through your teeth."
+ },
+ {
+  "clip": "7053148055817768197",
+  "topic": "10-ai-hears-a-laugh",
+  "turn": "Good joke. Now tell it to a computer."
  },
  {
   "clip": "7363074394672909614",
@@ -40,6 +50,16 @@
   "turn": "So give the yes man a boss who hates everything."
  },
  {
+  "clip": "7564087343750155527",
+  "topic": "28-same-answer-every-time",
+  "turn": "Unless a robot gets there first."
+ },
+ {
+  "clip": "7616575240436469023",
+  "topic": "30-talks-too-fast",
+  "turn": "Some of us can't even wait that long."
+ },
+ {
   "clip": "7223940137816804654",
   "topic": "31-order-an-ai-to-feel",
   "turn": "They copied the voice. The heartbreak is the hard part."
@@ -58,5 +78,10 @@
   "clip": "7648366980164095254",
   "topic": "36-ai-finds-your-photo",
   "turn": "Start with the last photo they posted."
+ },
+ {
+  "clip": "7677002582539128084",
+  "topic": "37-ai-sees-through-walls",
+  "turn": "And you still close the curtains at night."
  }
 ]
