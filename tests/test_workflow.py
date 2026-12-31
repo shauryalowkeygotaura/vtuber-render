@@ -72,3 +72,19 @@ def test_a_push_at_the_last_second_does_not_lose_the_hunt(repo):
     assert r.returncode == 0, r.stderr
     have = files(origin)
     assert "scripts/done/h.txt" in have and "scripts/topics/01-t.txt" not in have and "scripts/queue/b.txt" in have
+
+
+@needs_bash
+@pytest.mark.parametrize("commit, done", [
+    ("hunt: 2026-12-31-reel (run 69)", True),
+    ("render: 2026-12-04-free-ai-receptionist done (run 70)", True),
+    ("hunt: queue 2026-12-04-zero-dollar-voice-receptionist.txt", False),       # hunt_local.py: queued, not made
+    ("render: review issue + job summary per scheduled reel; Orpheus only", False),      # the owner's own commit
+])
+def test_the_second_try_stops_only_for_a_reel_that_was_made(tmp_path, commit, done):
+    work = tmp_path / "w"
+    work.mkdir()
+    r = bash(f"gh() {{ echo '{commit}'; }}\n" + script("Validate inputs"), work, RETRY="true", AUTO="true", HAS_GROQ="false",
+             GITHUB_REPOSITORY="o/r", GITHUB_ENV="env.txt")
+    assert r.returncode == 0, r.stderr
+    assert ("already done" in r.stdout) is done

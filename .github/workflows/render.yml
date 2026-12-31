@@ -101,7 +101,7 @@ jobs:
           set -euo pipefail
           if [ "$RETRY" = "true" ]; then     # a finished reel always leaves a commit
             DONE=$(gh api "repos/$GITHUB_REPOSITORY/commits?since=$(date -u -d '14 hours ago' +%FT%TZ)&per_page=100" --jq '.[].commit.message')
-            if grep -qE '^(hunt|render): ' <<<"$DONE"; then
+            if grep -qE '^(hunt|render): .*\(run [0-9]+\)$' <<<"$DONE"; then      # with its run number: the owner writes "hunt:" too
               echo "::notice::tonight's reel is already done"; echo "SKIP=true" >> "$GITHUB_ENV"; exit 0
             fi
           fi
