@@ -5,11 +5,6 @@
   "turn": "Now turn it around, and tell the robot to hold on."
  },
  {
-  "clip": "7710589920355699986",
-  "topic": "02-ai-hears-hesitation",
-  "turn": "That's your own voice, every time you say you're fine."
- },
- {
   "clip": "7642491113651113230",
   "topic": "03-studio-with-no-staff",
   "turn": "Meanwhile, one game studio hired nobody at all."
@@ -83,5 +78,20 @@
   "clip": "7677002582539128084",
   "topic": "37-ai-sees-through-walls",
   "turn": "And you still close the curtains at night."
+ },
+ {
+  "clip": "7514005969190325546",
+  "topic": "38-ai-reads-your-mind",
+  "turn": "So keep it in your head, where nobody can hear it."
+ },
+ {
+  "clip": "7690779864336518414",
+  "topic": "11-answering-machine",
+  "turn": "Some callers never notice that, and just keep talking."
+ },
+ {
+  "clip": "7035760285537520943",
+  "topic": "05-one-agent-two-languages",
+  "turn": "Now try changing languages in the middle of a sentence."
  }
 ]

@@ -1,0 +1,5 @@
+# Sources: can an AI read your mind
+
+- A decoder that turns brain activity into text while somebody listens to a story or silently imagines telling one, an fMRI scanner and no surgery, hours of podcasts to train it on one person, the gist and not the exact words, a close match about half the time, the driver's license example, nonsense for people it was not trained on, unusable when a trained person thinks other thoughts, not practical outside the laboratory, meant for people who cannot speak, for example after a stroke: The University of Texas at Austin, https://news.utexas.edu/2023/05/01/brain-activity-decoder-can-reveal-stories-in-peoples-minds/
+- The paper: Tang, LeBel, Jain and Huth, Semantic reconstruction of continuous language from non-invasive brain recordings, Nature Neuroscience, 2023, https://www.nature.com/articles/s41593-023-01304-9
+- The woman after a stroke is the kind of person it was built for. Nobody in the study was such a patient, and the script does not say so. "Half the time" is for people the decoder was trained on.
