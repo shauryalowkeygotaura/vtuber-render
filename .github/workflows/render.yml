@@ -372,9 +372,15 @@ jobs:
           if [ -n "${TOPIC_FILE:-}" ]; then git rm -q "$TOPIC_FILE"; fi
           git add scripts/done scripts/stitch-used.jsonl
           if [ -f scripts/clips.json ]; then git add scripts/clips.json; fi      # the lines still waiting for a written turn
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -q -m "hunt: $(basename "$HUNTED" .txt) (run ${{ github.run_number }})"
-          git pull -q --rebase && git push -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "hunt: $(basename "$HUNTED" .txt) (run ${{ github.run_number }})"
+          # A push to main during the render refuses ours, and an unrecorded reel is made again.
+          for try in 1 2 3; do
+            git push -q && exit 0
+            git pull -q --rebase --autostash || break
+          done
+          echo "::error::the reel is made but $HUNTED is not recorded: the next run would make it again"; exit 1
 
       - name: Mark queued script done
         if: success() && env.AUTO == 'true' && env.SKIP != 'true' && env.QUEUED != ''
@@ -383,5 +389,12 @@ jobs:
           mkdir -p scripts/done
           git mv "$QUEUED" "scripts/done/$(basename "$QUEUED")"
           if [ -n "${QUEUED_STITCH:-}" ]; then git mv "$QUEUED_STITCH" "scripts/done/$(basename "$QUEUED_STITCH")"; fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com"             commit -q -m "render: $(basename "$QUEUED") done (run ${{ github.run_number }})"
-          git push -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "render: $(basename "$QUEUED") done (run ${{ github.run_number }})"
+          # A push to main during the render refuses ours, and an unrecorded reel is made again.
+          for try in 1 2 3; do
+            git push -q && exit 0
+            git pull -q --rebase --autostash || break
+          done
+          echo "::error::the reel is made but $QUEUED is not recorded: the next run would make it again"; exit 1
