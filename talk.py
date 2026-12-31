@@ -111,11 +111,14 @@ def _spoken(sentence: str) -> str:
     return re.sub(r"[A-Za-z]+", lambda m: SAY.get(m.group(0).lower(), m.group(0)), sentence)
 
 
+LITTLE = {"i", "a", "an", "the", "and", "to", "of", "in", "on", "is"}      # never "not" or a number: those change the meaning
+
+
 def _verified(orp, sentence: str, voice: str, tries: int = 3, mood: str = "") -> bytes:
     """Orpheus sometimes garbles a line (skipped words, mumble, wrong word). Whisper the
     take back and re-roll until 90% of the words are heard, EVERY word of 5+ letters is
     heard (an 80% bar let "comment" come out as "call") and the pace is human; keep the
-    best take if none pass. Fillers (um, uh) are short, so Whisper dropping them is fine."""
+    best take if none pass. One LITTLE word may be lost. Fillers (um, uh) are short, so Whisper dropping them is fine."""
     # Brand names are skipped in the check: Whisper spells them its own way however well they're said.
     want = [_norm(w) for w in sentence.split() if _norm(w) and _norm(w) not in SAY]
     sentence = (f"[{mood}] " if mood else "") + _spoken(sentence)
@@ -130,8 +133,11 @@ def _verified(orp, sentence: str, voice: str, tries: int = 3, mood: str = "") ->
             return pcm
         score = sum(w in heard for w in want) / max(1, len(want))
         keys_ok = all(w in heard for w in key)
+        lost = [w for w in want if w not in heard]
+        # in a line under ten words one lost word is already below 90%, so a line of seven was always said three times
+        heard_ok = score >= 0.9 or (len(want) >= 5 and len(lost) == 1 and lost[0] in LITTLE)
         pace_ok = 0.12 <= max(0.0, secs - 0.7) / max(1, len(want)) <= 0.9  # minus lead/tail silence
-        if score >= 0.9 and keys_ok and pace_ok:
+        if heard_ok and keys_ok and pace_ok:
             return pcm
         print(f"  voice: re-rolling '{sentence[:40]}' (heard {score:.0%}, {secs:.1f}s)", flush=True)
         if score > best_score:
