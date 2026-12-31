@@ -98,3 +98,9 @@ def test_a_refused_review_issue_does_not_fail_a_finished_reel(tmp_path):
     r = bash("gh() { echo 'HTTP 502' >&2; return 1; }\n" + script("Summary + review issue"), work, OUTCOME="success", IN_NAME="x",
              ARTIFACT_URL="u", RUN_URL="u", GITHUB_REPOSITORY_OWNER="o", GITHUB_STEP_SUMMARY="sum.md", AUTO="true", RETRY="false")
     assert r.returncode == 0, r.stderr
+
+
+def test_a_run_that_waited_reads_the_queue_as_it_is_now():
+    """actions/checkout takes the commit that started the run. A run that waited behind another one then still saw the script the
+    first run had finished in scripts/queue/, and made that reel again."""
+    assert re.search(r"actions/checkout@v4\n        with:\n          ref: \$\{\{ github\.ref_name \}\}", FLOW)

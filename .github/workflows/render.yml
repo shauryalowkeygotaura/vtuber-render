@@ -85,7 +85,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
+      # The branch as it is now, not the commit that started the run: a run that waited behind another one
+      # would find the script that one just finished still in the queue, and make it again.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
 
       # Whitelist every input before it touches a command line. Inputs arrive as env
       # vars, never as ${{ }} inside the script, so nothing here is shell-evaluated.
