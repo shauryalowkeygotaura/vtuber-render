@@ -85,7 +85,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
+      # The branch as it is now, not the commit that started the run: a run that waited behind another one
+      # would find the script that one just finished still in the queue, and make it again.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
 
       # Whitelist every input before it touches a command line. Inputs arrive as env
       # vars, never as ${{ }} inside the script, so nothing here is shell-evaluated.
@@ -101,7 +105,7 @@ jobs:
           set -euo pipefail
           if [ "$RETRY" = "true" ]; then     # a finished reel always leaves a commit
             DONE=$(gh api "repos/$GITHUB_REPOSITORY/commits?since=$(date -u -d '14 hours ago' +%FT%TZ)&per_page=100" --jq '.[].commit.message')
-            if grep -qE '^(hunt|render): ' <<<"$DONE"; then
+            if grep -qE '^(hunt|render): .*\(run [0-9]+\)$' <<<"$DONE"; then      # with its run number: the owner writes "hunt:" too
               echo "::notice::tonight's reel is already done"; echo "SKIP=true" >> "$GITHUB_ENV"; exit 0
             fi
           fi
@@ -299,7 +303,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         id: artifact
-        if: always() && env.SKIP != 'true'
+        if: env.SKIP != 'true'      # only a finished reel: scripts/batch.py takes whatever has this name
         with:
           name: ${{ env.IN_NAME }}-${{ github.run_number }}
           path: |
@@ -313,7 +317,9 @@ jobs:
         if: failure() && env.SKIP != 'true'
         with:
           name: test-refused-${{ github.run_number }}
-          path: output/${{ env.IN_NAME }}.mp4
+          path: |
+            output/${{ env.IN_NAME }}.mp4
+            edits/${{ env.IN_NAME }}.json
           if-no-files-found: ignore
           retention-days: 7
 
@@ -360,7 +366,8 @@ jobs:
           gh label create render-review --color FBCA04 --description "Rendered, waiting for a human" --force >/dev/null || true
           gh issue create --title "Review reel: $IN_NAME (#${{ github.run_number }})" --body-file review.md \
             --label render-review --assignee "$GITHUB_REPOSITORY_OWNER" \
-            || gh issue create --title "Review reel: $IN_NAME (#${{ github.run_number }})" --body-file review.md
+            || gh issue create --title "Review reel: $IN_NAME (#${{ github.run_number }})" --body-file review.md \
+            || echo "::warning::no review issue: GitHub refused it"      # the reel is made: the steps below must still record it
 
       - name: Save hunt (used clips + script)
         if: success() && env.HUNTED != ''
@@ -372,9 +379,15 @@ jobs:
           if [ -n "${TOPIC_FILE:-}" ]; then git rm -q "$TOPIC_FILE"; fi
           git add scripts/done scripts/stitch-used.jsonl
           if [ -f scripts/clips.json ]; then git add scripts/clips.json; fi      # the lines still waiting for a written turn
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -q -m "hunt: $(basename "$HUNTED" .txt) (run ${{ github.run_number }})"
-          git pull -q --rebase && git push -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "hunt: $(basename "$HUNTED" .txt) (run ${{ github.run_number }})"
+          # A push to main during the render refuses ours, and an unrecorded reel is made again.
+          for try in 1 2 3; do
+            git push -q && exit 0
+            git pull -q --rebase --autostash || break
+          done
+          echo "::error::the reel is made but $HUNTED is not recorded: the next run would make it again"; exit 1
 
       - name: Mark queued script done
         if: success() && env.AUTO == 'true' && env.SKIP != 'true' && env.QUEUED != ''
@@ -383,5 +396,12 @@ jobs:
           mkdir -p scripts/done
           git mv "$QUEUED" "scripts/done/$(basename "$QUEUED")"
           if [ -n "${QUEUED_STITCH:-}" ]; then git mv "$QUEUED_STITCH" "scripts/done/$(basename "$QUEUED_STITCH")"; fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com"             commit -q -m "render: $(basename "$QUEUED") done (run ${{ github.run_number }})"
-          git push -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "render: $(basename "$QUEUED") done (run ${{ github.run_number }})"
+          # A push to main during the render refuses ours, and an unrecorded reel is made again.
+          for try in 1 2 3; do
+            git push -q && exit 0
+            git pull -q --rebase --autostash || break
+          done
+          echo "::error::the reel is made but $QUEUED is not recorded: the next run would make it again"; exit 1
