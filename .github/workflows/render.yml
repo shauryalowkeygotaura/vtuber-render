@@ -360,7 +360,8 @@ jobs:
           gh label create render-review --color FBCA04 --description "Rendered, waiting for a human" --force >/dev/null || true
           gh issue create --title "Review reel: $IN_NAME (#${{ github.run_number }})" --body-file review.md \
             --label render-review --assignee "$GITHUB_REPOSITORY_OWNER" \
-            || gh issue create --title "Review reel: $IN_NAME (#${{ github.run_number }})" --body-file review.md
+            || gh issue create --title "Review reel: $IN_NAME (#${{ github.run_number }})" --body-file review.md \
+            || echo "::warning::no review issue: GitHub refused it"      # the reel is made: the steps below must still record it
 
       - name: Save hunt (used clips + script)
         if: success() && env.HUNTED != ''

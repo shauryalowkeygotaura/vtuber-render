@@ -88,3 +88,13 @@ def test_the_second_try_stops_only_for_a_reel_that_was_made(tmp_path, commit, do
              GITHUB_REPOSITORY="o/r", GITHUB_ENV="env.txt")
     assert r.returncode == 0, r.stderr
     assert ("already done" in r.stdout) is done
+
+
+@needs_bash
+def test_a_refused_review_issue_does_not_fail_a_finished_reel(tmp_path):
+    """The steps after it write down that the reel is made; they only run when nothing failed."""
+    work = tmp_path / "w"
+    (work / "scripts/topics").mkdir(parents=True)
+    r = bash("gh() { echo 'HTTP 502' >&2; return 1; }\n" + script("Summary + review issue"), work, OUTCOME="success", IN_NAME="x",
+             ARTIFACT_URL="u", RUN_URL="u", GITHUB_REPOSITORY_OWNER="o", GITHUB_STEP_SUMMARY="sum.md", AUTO="true", RETRY="false")
+    assert r.returncode == 0, r.stderr
