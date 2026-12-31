@@ -104,3 +104,11 @@ def test_a_run_that_waited_reads_the_queue_as_it_is_now():
     """actions/checkout takes the commit that started the run. A run that waited behind another one then still saw the script the
     first run had finished in scripts/queue/, and made that reel again."""
     assert re.search(r"actions/checkout@v4\n        with:\n          ref: \$\{\{ github\.ref_name \}\}", FLOW)
+
+
+def test_a_failed_run_leaves_nothing_that_looks_like_a_finished_reel():
+    """scripts/batch.py takes every artifact that is not called test-..., and one without a reel cost the day its upload folder."""
+    ups = [u.split("\n      - name:")[0] for u in FLOW.split("- uses: actions/upload-artifact@v4")[1:]]
+    for u in ups:
+        assert "name: test-" in u or not re.search(r"if:.*(always|failure)\(\)", u)
+    assert any("name: test-" in u and "edits/" in u for u in ups)         # the plan of a refused reel is still kept

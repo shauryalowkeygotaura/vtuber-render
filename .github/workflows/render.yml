@@ -303,7 +303,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         id: artifact
-        if: always() && env.SKIP != 'true'
+        if: env.SKIP != 'true'      # only a finished reel: scripts/batch.py takes whatever has this name
         with:
           name: ${{ env.IN_NAME }}-${{ github.run_number }}
           path: |
@@ -317,7 +317,9 @@ jobs:
         if: failure() && env.SKIP != 'true'
         with:
           name: test-refused-${{ github.run_number }}
-          path: output/${{ env.IN_NAME }}.mp4
+          path: |
+            output/${{ env.IN_NAME }}.mp4
+            edits/${{ env.IN_NAME }}.json
           if-no-files-found: ignore
           retention-days: 7
 
