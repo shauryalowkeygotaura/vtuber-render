@@ -35,6 +35,7 @@ PICKS = {
     "35": "fox_mask | self_pen fox_mask riso_shout tape_charm ink_ear rain_call",
     "36": "iso_gate | keypad_maze riso_shout stamp_reject robot_team line_mind*3 last_light",
     "37": "ink_ear | night_desk iso_gate fox_mask line_mind riso_shout last_light",
+    "38": "line_mind | same_words ink_ear brain_five*2 self_pen let_go",
 }
 
 
